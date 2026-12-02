@@ -1,0 +1,82 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SplitMate.Application.Common;
+using SplitMate.Infrastructure.Identity;
+using SplitMate.Infrastructure.Persistence.Context;
+using SplitMate.Infrastructure.Services;
+
+namespace SplitMate.Infrastructure.Extensions;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration
+            .GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Database connection string 'DefaultConnection' was not found.");
+        }
+
+        services.AddDbContext<SplitMateDbContext>(options =>
+            options.UseSqlServer(
+                connectionString,
+                sqlOptions =>
+                {
+                    // Azure SQL's free serverless tier pauses when idle; retries cover the resume delay.
+                    sqlOptions.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null);
+                    sqlOptions.CommandTimeout(60);
+                }));
+
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.User.AllowedUserNameCharacters = string.Empty; // user names are emails
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+                options.Lockout.AllowedForNewUsers = true;
+            })
+            .AddEntityFrameworkStores<SplitMateDbContext>()
+            .AddDefaultTokenProviders();
+
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.Section));
+        services.Configure<AppOptions>(configuration.GetSection(AppOptions.Section));
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.Section));
+        services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.Section));
+
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<UserDirectory>();
+        services.AddScoped<ActivityRecorder>();
+        services.AddScoped<BalanceLoader>();
+        services.AddScoped<ExpenseService>();
+        services.AddScoped<IExpenseService>(sp => sp.GetRequiredService<ExpenseService>());
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IGroupService, GroupService>();
+        services.AddScoped<IFriendService, FriendService>();
+        services.AddScoped<IBalanceService, BalanceService>();
+        services.AddScoped<IActivityService, ActivityService>();
+        services.AddScoped<IRecurringExpenseProcessor, RecurringExpenseProcessor>();
+        services.AddHostedService<RecurringExpenseWorker>();
+
+        return services;
+    }
+
+    public static async Task MigrateDatabaseAsync(this IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SplitMateDbContext>();
+        await db.Database.MigrateAsync();
+    }
+}

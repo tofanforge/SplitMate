@@ -1,0 +1,121 @@
+# Builds the SplitMate apps for every platform on GitHub's free runners.
+# Set repository variables (Settings > Secrets and variables > Actions > Variables):
+#   API_URL  your deployed API, e.g. https://splitmate-api.onrender.com
+#   WEB_URL  your Netlify site, e.g. https://splitmate.netlify.app   (used in invite links)
+# Run it from the Actions tab ("Run workflow") or by pushing a tag like v1.0.0.
+# Download the results from the run's "Artifacts" section (tags also get a GitHub Release).
+name: Build apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  API_URL: ${{ vars.API_URL }}
+  WEB_URL: ${{ vars.WEB_URL }}
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet test
+
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: npm ci
+      - run: npm run build:mobile
+      - name: Build APK
+        working-directory: client/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SplitMate-android
+          path: client/android/app/build/outputs/apk/debug/*.apk
+
+  ios:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run build:mobile
+      # Installing on real iPhones requires an Apple Developer account for signing (see README);
+      # this compiles the app for the iOS Simulator to prove the project builds.
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/SplitMate-ios-simulator.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SplitMate-ios-simulator
+          path: SplitMate-ios-simulator.zip
+
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run build:desktop
+      - run: npm ci
+        working-directory: client/electron
+      - run: npm run dist:win
+        working-directory: client/electron
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SplitMate-windows
+          path: client/electron/release/*.exe
+
+  macos:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run build:desktop
+      - run: npm ci
+        working-directory: client/electron
+      - run: npm run dist:mac
+        working-directory: client/electron
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SplitMate-macos
+          path: client/electron/release/*.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/**/*.apk
+            dist/**/*.exe
+            dist/**/*.dmg

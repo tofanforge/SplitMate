@@ -1,0 +1,228 @@
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
+using SplitMate.Application.Common;
+using SplitMate.Application.Contracts;
+
+namespace SplitMate.API.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+public sealed class AuthController(IAuthService auth, IOptions<GoogleAuthOptions> google, IEmailSender email) : ControllerBase
+{
+    [HttpGet("config"), AllowAnonymous]
+    public PublicConfigDto Config() =>
+        new(string.IsNullOrWhiteSpace(google.Value.ClientId) ? null : google.Value.ClientId, email.IsEnabled);
+
+    [HttpPost("register"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<AuthResponse> Register(RegisterRequest request, CancellationToken ct) => auth.RegisterAsync(request, ct);
+
+    [HttpPost("login"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<AuthResponse> Login(LoginRequest request, CancellationToken ct) => auth.LoginAsync(request, ct);
+
+    [HttpPost("google"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<AuthResponse> Google(GoogleLoginRequest request, CancellationToken ct) => auth.GoogleLoginAsync(request, ct);
+
+    [HttpPost("refresh"), AllowAnonymous]
+    public Task<AuthResponse> Refresh(RefreshRequest request, CancellationToken ct) => auth.RefreshAsync(request, ct);
+
+    [HttpPost("logout"), AllowAnonymous]
+    public async Task<IActionResult> Logout(RefreshRequest request, CancellationToken ct)
+    {
+        await auth.LogoutAsync(request, ct);
+        return NoContent();
+    }
+
+    [HttpPost("forgot-password"), AllowAnonymous, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, CancellationToken ct)
+    {
+        await auth.ForgotPasswordAsync(request, ct);
+        return NoContent();
+    }
+
+    [HttpPost("reset-password"), AllowAnonymous, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken ct)
+    {
+        await auth.ResetPasswordAsync(request, ct);
+        return NoContent();
+    }
+
+    [HttpGet("me"), Authorize]
+    public Task<MeDto> Me(CancellationToken ct) => auth.GetMeAsync(ct);
+
+    [HttpPut("me"), Authorize]
+    public Task<MeDto> UpdateMe(UpdateProfileRequest request, CancellationToken ct) => auth.UpdateProfileAsync(request, ct);
+
+    [HttpPost("me/password"), Authorize]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
+    {
+        await auth.ChangePasswordAsync(request, ct);
+        return NoContent();
+    }
+}
+
+[ApiController, Authorize]
+[Route("api")]
+public sealed class DashboardController(IBalanceService balances, IActivityService activity) : ControllerBase
+{
+    [HttpGet("dashboard")]
+    public Task<DashboardDto> Get(CancellationToken ct) => balances.GetDashboardAsync(ct);
+
+    [HttpGet("activity")]
+    public Task<PagedResult<ActivityDto>> Activity([FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default) =>
+        activity.ListAsync(page, pageSize, ct);
+
+    [HttpGet("activity/unread-count")]
+    public Task<int> Unread(CancellationToken ct) => activity.UnreadCountAsync(ct);
+
+    [HttpPost("activity/mark-read")]
+    public async Task<IActionResult> MarkRead(CancellationToken ct)
+    {
+        await activity.MarkAllReadAsync(ct);
+        return NoContent();
+    }
+
+    [HttpGet("meta"), AllowAnonymous]
+    public object Meta() => new { currencies = Currencies.Supported, categories = Categories.Supported };
+}
+
+[ApiController, Authorize]
+[Route("api/friends")]
+public sealed class FriendsController(IFriendService friends) : ControllerBase
+{
+    [HttpGet]
+    public Task<List<FriendSummaryDto>> List(CancellationToken ct) => friends.ListAsync(ct);
+
+    [HttpGet("{friendId:guid}")]
+    public Task<FriendDetailDto> Get(Guid friendId, CancellationToken ct) => friends.GetAsync(friendId, ct);
+
+    [HttpPost]
+    public Task<UserDto> Add(AddPersonRequest request, CancellationToken ct) => friends.AddAsync(request, ct);
+
+    [HttpDelete("{friendId:guid}")]
+    public async Task<IActionResult> Remove(Guid friendId, CancellationToken ct)
+    {
+        await friends.RemoveAsync(friendId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{friendId:guid}/settle-all")]
+    public Task<List<ExpenseDto>> SettleAll(Guid friendId, CancellationToken ct) => friends.SettleAllAsync(friendId, ct);
+
+    [HttpPost("{friendId:guid}/remind"), EnableRateLimiting("auth")]
+    public async Task<IActionResult> Remind(Guid friendId, CancellationToken ct)
+    {
+        await friends.RemindAsync(friendId, ct);
+        return NoContent();
+    }
+}
+
+[ApiController, Authorize]
+[Route("api/groups")]
+public sealed class GroupsController(IGroupService groups) : ControllerBase
+{
+    [HttpGet]
+    public Task<List<GroupSummaryDto>> List(CancellationToken ct) => groups.ListAsync(ct);
+
+    [HttpGet("{groupId:guid}")]
+    public Task<GroupDetailDto> Get(Guid groupId, CancellationToken ct) => groups.GetAsync(groupId, ct);
+
+    [HttpPost]
+    public Task<GroupDetailDto> Create(CreateGroupRequest request, CancellationToken ct) => groups.CreateAsync(request, ct);
+
+    [HttpPut("{groupId:guid}")]
+    public Task<GroupDetailDto> Update(Guid groupId, UpdateGroupRequest request, CancellationToken ct) =>
+        groups.UpdateAsync(groupId, request, ct);
+
+    [HttpDelete("{groupId:guid}")]
+    public async Task<IActionResult> Delete(Guid groupId, CancellationToken ct)
+    {
+        await groups.DeleteAsync(groupId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{groupId:guid}/members")]
+    public Task<GroupDetailDto> AddMember(Guid groupId, AddPersonRequest request, CancellationToken ct) =>
+        groups.AddMemberAsync(groupId, request, ct);
+
+    [HttpDelete("{groupId:guid}/members/{userId:guid}")]
+    public async Task<IActionResult> RemoveMember(Guid groupId, Guid userId, CancellationToken ct)
+    {
+        await groups.RemoveMemberAsync(groupId, userId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{groupId:guid}/leave")]
+    public async Task<IActionResult> Leave(Guid groupId, CancellationToken ct)
+    {
+        await groups.LeaveAsync(groupId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{groupId:guid}/invite/regenerate")]
+    public async Task<object> RegenerateInvite(Guid groupId, CancellationToken ct) =>
+        new { inviteToken = await groups.RegenerateInviteAsync(groupId, ct) };
+
+    [HttpGet("invites/{token}")]
+    public Task<GroupInviteInfoDto> GetInvite(string token, CancellationToken ct) => groups.GetInviteAsync(token, ct);
+
+    [HttpPost("invites/{token}/join")]
+    public Task<GroupDetailDto> Join(string token, CancellationToken ct) => groups.JoinAsync(token, ct);
+
+    [HttpGet("{groupId:guid}/export")]
+    public async Task<IActionResult> Export(Guid groupId, CancellationToken ct)
+    {
+        var csv = await groups.ExportCsvAsync(groupId, ct);
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray();
+        return File(bytes, "text/csv", $"splitmate-{DateTime.UtcNow:yyyy-MM-dd}.csv");
+    }
+}
+
+[ApiController, Authorize]
+[Route("api/expenses")]
+public sealed class ExpensesController(IExpenseService expenses) : ControllerBase
+{
+    [HttpGet]
+    public Task<PagedResult<ExpenseDto>> List([FromQuery] Guid? groupId, [FromQuery] Guid? friendId, [FromQuery] string? search,
+        [FromQuery] bool includeDeleted = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default) =>
+        expenses.ListAsync(new ExpenseQuery(groupId, friendId, search, includeDeleted, page, pageSize), ct);
+
+    [HttpGet("{expenseId:guid}")]
+    public Task<ExpenseDto> Get(Guid expenseId, CancellationToken ct) => expenses.GetAsync(expenseId, ct);
+
+    [HttpPost]
+    public Task<ExpenseDto> Create(SaveExpenseRequest request, CancellationToken ct) => expenses.CreateAsync(request, ct);
+
+    [HttpPut("{expenseId:guid}")]
+    public Task<ExpenseDto> Update(Guid expenseId, SaveExpenseRequest request, CancellationToken ct) =>
+        expenses.UpdateAsync(expenseId, request, ct);
+
+    [HttpDelete("{expenseId:guid}")]
+    public async Task<IActionResult> Delete(Guid expenseId, CancellationToken ct)
+    {
+        await expenses.DeleteAsync(expenseId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{expenseId:guid}/restore")]
+    public Task<ExpenseDto> Restore(Guid expenseId, CancellationToken ct) => expenses.RestoreAsync(expenseId, ct);
+
+    [HttpPost("/api/payments")]
+    public Task<ExpenseDto> CreatePayment(PaymentRequest request, CancellationToken ct) => expenses.CreatePaymentAsync(request, ct);
+
+    [HttpGet("{expenseId:guid}/comments")]
+    public Task<List<CommentDto>> Comments(Guid expenseId, CancellationToken ct) => expenses.GetCommentsAsync(expenseId, ct);
+
+    [HttpPost("{expenseId:guid}/comments")]
+    public Task<CommentDto> AddComment(Guid expenseId, AddCommentRequest request, CancellationToken ct) =>
+        expenses.AddCommentAsync(expenseId, request, ct);
+
+    [HttpDelete("{expenseId:guid}/comments/{commentId:guid}")]
+    public async Task<IActionResult> DeleteComment(Guid expenseId, Guid commentId, CancellationToken ct)
+    {
+        await expenses.DeleteCommentAsync(expenseId, commentId, ct);
+        return NoContent();
+    }
+}

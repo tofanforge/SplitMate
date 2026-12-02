@@ -1,0 +1,39 @@
+# Render Blueprint: New > Blueprint > pick this repo. Fill the "sync: false" values in the dashboard.
+services:
+  - type: web
+    name: splitmate-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Azure SQL (free offer) ADO.NET connection string, e.g.
+      # Server=tcp:<server>.database.windows.net,1433;Database=splitmate;User ID=<user>;Password=<pwd>;Encrypt=True;Connection Timeout=60;
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Key
+        generateValue: true
+      # Your Netlify site URL, e.g. https://splitmate.netlify.app
+      - key: App__ClientUrl
+        sync: false
+      - key: App__AllowedOrigins__0
+        sync: false
+      - key: App__ApplyMigrationsOnStartup
+        value: "true"
+      # Optional: free SMTP (e.g. Brevo: smtp-relay.brevo.com, port 587) for invites and password resets.
+      - key: Email__Host
+        sync: false
+      - key: Email__Port
+        value: "587"
+      - key: Email__UserName
+        sync: false
+      - key: Email__Password
+        sync: false
+      - key: Email__FromEmail
+        sync: false
+      # Optional: Google sign-in (OAuth client ID from Google Cloud console, free).
+      - key: GoogleAuth__ClientId
+        sync: false

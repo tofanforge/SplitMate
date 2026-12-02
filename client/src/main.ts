@@ -1,0 +1,70 @@
+import { bootstrapApplication } from '@angular/platform-browser';
+import { addIcons } from 'ionicons';
+import {
+  add, airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
+} from 'ionicons/icons';
+import { appConfig } from './app/app.config';
+import { App } from './app/app';
+
+// Ionic standalone components only bundle the icons that are registered here.
+addIcons({
+  'add': add,
+  'airplane-outline': airplaneOutline,
+  'alert-circle-outline': alertCircleOutline,
+  'basket-outline': basketOutline,
+  'bed-outline': bedOutline,
+  'bicycle-outline': bicycleOutline,
+  'car-outline': carOutline,
+  'cart-outline': cartOutline,
+  'cash-outline': cashOutline,
+  'chatbubble-outline': chatbubbleOutline,
+  'close': close,
+  'close-circle-outline': closeCircleOutline,
+  'construct-outline': constructOutline,
+  'create-outline': createOutline,
+  'document-text-outline': documentTextOutline,
+  'exit-outline': exitOutline,
+  'film-outline': filmOutline,
+  'flame-outline': flameOutline,
+  'flash-outline': flashOutline,
+  'football-outline': footballOutline,
+  'game-controller-outline': gameControllerOutline,
+  'gift-outline': giftOutline,
+  'hammer-outline': hammerOutline,
+  'happy-outline': happyOutline,
+  'heart-outline': heartOutline,
+  'home-outline': homeOutline,
+  'laptop-outline': laptopOutline,
+  'link-outline': linkOutline,
+  'list-outline': listOutline,
+  'lock-closed-outline': lockClosedOutline,
+  'log-out-outline': logOutOutline,
+  'medkit-outline': medkitOutline,
+  'musical-notes-outline': musicalNotesOutline,
+  'navigate-outline': navigateOutline,
+  'paw-outline': pawOutline,
+  'people-outline': peopleOutline,
+  'person-add-outline': personAddOutline,
+  'person-circle-outline': personCircleOutline,
+  'person-outline': personOutline,
+  'person-remove-outline': personRemoveOutline,
+  'pulse-outline': pulseOutline,
+  'receipt-outline': receiptOutline,
+  'restaurant-outline': restaurantOutline,
+  'school-outline': schoolOutline,
+  'settings-outline': settingsOutline,
+  'shield-checkmark-outline': shieldCheckmarkOutline,
+  'shirt-outline': shirtOutline,
+  'sparkles-outline': sparklesOutline,
+  'speedometer-outline': speedometerOutline,
+  'ticket-outline': ticketOutline,
+  'train-outline': trainOutline,
+  'trash-bin-outline': trashBinOutline,
+  'trash-outline': trashOutline,
+  'water-outline': waterOutline,
+  'wifi-outline': wifiOutline,
+  'wine-outline': wineOutline,
+});
+
+bootstrapApplication(App, appConfig)
+  .catch((err) => console.error(err));

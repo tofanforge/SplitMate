@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SplitMate.API/SplitMate.API.csproj" />
+    <Project Path="src/SplitMate.Application/SplitMate.Application.csproj" />
+    <Project Path="src/SplitMate.Domain/SplitMate.Domain.csproj" />
+    <Project Path="src/SplitMate.Infrastructure/SplitMate.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SplitMate.UnitTests/SplitMate.UnitTests.csproj" />
+  </Folder>
+</Solution>

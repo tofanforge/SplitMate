@@ -1,0 +1,90 @@
+using SplitMate.Application.Contracts;
+
+namespace SplitMate.Application.Common;
+
+public interface ICurrentUser
+{
+    Guid UserId { get; }
+}
+
+public interface IRealtimeNotifier
+{
+    Task NotifyAsync(IEnumerable<Guid> userIds, RealtimeEvent evt, CancellationToken ct = default);
+}
+
+public interface IEmailSender
+{
+    bool IsEnabled { get; }
+    Task SendAsync(string to, string subject, string htmlBody, CancellationToken ct = default);
+}
+
+public interface IAuthService
+{
+    Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct);
+    Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct);
+    Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request, CancellationToken ct);
+    Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct);
+    Task LogoutAsync(RefreshRequest request, CancellationToken ct);
+    Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct);
+    Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct);
+    Task<MeDto> GetMeAsync(CancellationToken ct);
+    Task<MeDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct);
+    Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct);
+}
+
+public interface IBalanceService
+{
+    Task<DashboardDto> GetDashboardAsync(CancellationToken ct);
+}
+
+public interface IFriendService
+{
+    Task<List<FriendSummaryDto>> ListAsync(CancellationToken ct);
+    Task<FriendDetailDto> GetAsync(Guid friendId, CancellationToken ct);
+    Task<UserDto> AddAsync(AddPersonRequest request, CancellationToken ct);
+    Task RemoveAsync(Guid friendId, CancellationToken ct);
+    Task<List<ExpenseDto>> SettleAllAsync(Guid friendId, CancellationToken ct);
+    Task RemindAsync(Guid friendId, CancellationToken ct);
+}
+
+public interface IGroupService
+{
+    Task<List<GroupSummaryDto>> ListAsync(CancellationToken ct);
+    Task<GroupDetailDto> GetAsync(Guid groupId, CancellationToken ct);
+    Task<GroupDetailDto> CreateAsync(CreateGroupRequest request, CancellationToken ct);
+    Task<GroupDetailDto> UpdateAsync(Guid groupId, UpdateGroupRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid groupId, CancellationToken ct);
+    Task<GroupDetailDto> AddMemberAsync(Guid groupId, AddPersonRequest request, CancellationToken ct);
+    Task RemoveMemberAsync(Guid groupId, Guid userId, CancellationToken ct);
+    Task LeaveAsync(Guid groupId, CancellationToken ct);
+    Task<string> RegenerateInviteAsync(Guid groupId, CancellationToken ct);
+    Task<GroupInviteInfoDto> GetInviteAsync(string token, CancellationToken ct);
+    Task<GroupDetailDto> JoinAsync(string token, CancellationToken ct);
+    Task<string> ExportCsvAsync(Guid groupId, CancellationToken ct);
+}
+
+public interface IExpenseService
+{
+    Task<PagedResult<ExpenseDto>> ListAsync(ExpenseQuery query, CancellationToken ct);
+    Task<ExpenseDto> GetAsync(Guid expenseId, CancellationToken ct);
+    Task<ExpenseDto> CreateAsync(SaveExpenseRequest request, CancellationToken ct);
+    Task<ExpenseDto> UpdateAsync(Guid expenseId, SaveExpenseRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid expenseId, CancellationToken ct);
+    Task<ExpenseDto> RestoreAsync(Guid expenseId, CancellationToken ct);
+    Task<ExpenseDto> CreatePaymentAsync(PaymentRequest request, CancellationToken ct);
+    Task<List<CommentDto>> GetCommentsAsync(Guid expenseId, CancellationToken ct);
+    Task<CommentDto> AddCommentAsync(Guid expenseId, AddCommentRequest request, CancellationToken ct);
+    Task DeleteCommentAsync(Guid expenseId, Guid commentId, CancellationToken ct);
+}
+
+public interface IActivityService
+{
+    Task<PagedResult<ActivityDto>> ListAsync(int page, int pageSize, CancellationToken ct);
+    Task<int> UnreadCountAsync(CancellationToken ct);
+    Task MarkAllReadAsync(CancellationToken ct);
+}
+
+public interface IRecurringExpenseProcessor
+{
+    Task<int> ProcessDueAsync(DateTime todayUtc, CancellationToken ct);
+}

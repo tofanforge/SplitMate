@@ -49,10 +49,18 @@ jobs:
           path: client/android/app/build/outputs/apk/debug/*.apk
 
   ios:
-    runs-on: macos-latest
+    # Intel macOS runners: GitHub's Apple Silicon (macos-latest) pool is often too busy to pick up a
+    # second macOS job, which then sits queued until it times out.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults: { run: { working-directory: client } }
     steps:
       - uses: actions/checkout@v5
+      - name: Use the newest installed Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
       - uses: actions/setup-node@v5
         with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
       - run: npm ci

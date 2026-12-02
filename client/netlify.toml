@@ -5,7 +5,7 @@
   publish = "dist/splitmate/browser"
 
 [build.environment]
-  NODE_VERSION = "22"
+  NODE_VERSION = "24"
 
 # Single-page app: let Angular handle every route.
 [[redirects]]

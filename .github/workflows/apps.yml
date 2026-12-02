@@ -23,8 +23,8 @@ jobs:
   api-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with: { dotnet-version: '10.0.x' }
       - run: dotnet test
 
@@ -32,10 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: client } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '21' }
       - run: npm ci
       - run: npm run build:mobile
@@ -44,7 +44,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-android
           path: client/android/app/build/outputs/apk/debug/*.apk
@@ -53,9 +53,9 @@ jobs:
     runs-on: macos-latest
     defaults: { run: { working-directory: client } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
       - run: npm ci
       - run: npm run build:mobile
       # Installing on real iPhones requires an Apple Developer account for signing (see README);
@@ -66,7 +66,7 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/SplitMate-ios-simulator.zip" App.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-ios-simulator
           path: SplitMate-ios-simulator.zip
@@ -75,16 +75,16 @@ jobs:
     runs-on: windows-latest
     defaults: { run: { working-directory: client } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
       - run: npm ci
       - run: npm run build:desktop
       - run: npm ci
         working-directory: client/electron
       - run: npm run dist:win
         working-directory: client/electron
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-windows
           path: client/electron/release/*.exe
@@ -93,16 +93,16 @@ jobs:
     runs-on: macos-latest
     defaults: { run: { working-directory: client } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
       - run: npm ci
       - run: npm run build:desktop
       - run: npm ci
         working-directory: client/electron
       - run: npm run dist:mac
         working-directory: client/electron
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-macos
           path: client/electron/release/*.dmg
@@ -112,7 +112,7 @@ jobs:
     needs: [android, ios, windows, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { path: dist }
       - uses: softprops/action-gh-release@v2
         with:

@@ -97,7 +97,9 @@ jobs:
           path: client/electron/release/*.exe
 
   macos:
-    runs-on: macos-latest
+    # Intel runner for the same reason as iOS; electron-builder still produces both x64 and arm64 DMGs.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults: { run: { working-directory: client } }
     steps:
       - uses: actions/checkout@v5

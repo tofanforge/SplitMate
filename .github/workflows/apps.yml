@@ -109,8 +109,19 @@ jobs:
       - run: npm run build:desktop
       - run: npm ci
         working-directory: client/electron
-      - run: npm run dist:mac
+      # hdiutil on hosted Macs sometimes can't eject the new disk image ("Resource busy") because
+      # Spotlight/XProtect is still scanning it: turn indexing off and retry the packaging.
+      - name: Package DMGs
         working-directory: client/electron
+        run: |
+          sudo mdutil -a -i off || true
+          for attempt in 1 2 3; do
+            npm run dist:mac && exit 0
+            echo "::warning::DMG packaging failed (attempt $attempt), retrying"
+            hdiutil info | awk '/^\/dev\/disk/ {print $1}' | sort -u | while read d; do hdiutil detach "$d" -force || true; done
+            sleep 15
+          done
+          exit 1
       - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-macos

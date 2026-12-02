@@ -49,10 +49,18 @@ jobs:
           path: client/android/app/build/outputs/apk/debug/*.apk
 
   ios:
-    runs-on: macos-latest
+    # Intel macOS runners: GitHub's Apple Silicon (macos-latest) pool is often too busy to pick up a
+    # second macOS job, which then sits queued until it times out.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults: { run: { working-directory: client } }
     steps:
       - uses: actions/checkout@v5
+      - name: Use the newest installed Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
       - uses: actions/setup-node@v5
         with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
       - run: npm ci
@@ -89,7 +97,9 @@ jobs:
           path: client/electron/release/*.exe
 
   macos:
-    runs-on: macos-latest
+    # Intel runner for the same reason as iOS; electron-builder still produces both x64 and arm64 DMGs.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults: { run: { working-directory: client } }
     steps:
       - uses: actions/checkout@v5
@@ -99,8 +109,19 @@ jobs:
       - run: npm run build:desktop
       - run: npm ci
         working-directory: client/electron
-      - run: npm run dist:mac
+      # hdiutil on hosted Macs sometimes can't eject the new disk image ("Resource busy") because
+      # Spotlight/XProtect is still scanning it: turn indexing off and retry the packaging.
+      - name: Package DMGs
         working-directory: client/electron
+        run: |
+          sudo mdutil -a -i off || true
+          for attempt in 1 2 3; do
+            npm run dist:mac && exit 0
+            echo "::warning::DMG packaging failed (attempt $attempt), retrying"
+            hdiutil info | awk '/^\/dev\/disk/ {print $1}' | sort -u | while read d; do hdiutil detach "$d" -force || true; done
+            sleep 15
+          done
+          exit 1
       - uses: actions/upload-artifact@v5
         with:
           name: SplitMate-macos

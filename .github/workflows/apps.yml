@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [actions-probe]
 
 permissions:
   contents: write

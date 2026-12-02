@@ -1,0 +1,29 @@
+# Weekly dependency update PRs; each one goes through the CI/CD checks before it can be merged.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      nuget: { patterns: ['*'] }
+
+  - package-ecosystem: npm
+    directory: /client
+    schedule: { interval: weekly }
+    groups:
+      angular: { patterns: ['@angular/*', '@angular-devkit/*', 'typescript'] }
+      capacitor: { patterns: ['@capacitor/*'] }
+      ionic: { patterns: ['@ionic/*', 'ionicons'] }
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /client/electron
+    schedule: { interval: monthly }
+    groups:
+      electron: { patterns: ['*'] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }

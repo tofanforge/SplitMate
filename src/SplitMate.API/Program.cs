@@ -154,6 +154,8 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<NotificationsHub>("/hubs/notifications");
 app.MapHealthChecks("/health");
-app.MapGet("/", () => Results.Ok(new { name = "SplitMate API", status = "ok" }));
+// "version" is the deployed git commit (Render sets RENDER_GIT_COMMIT); CI/CD waits for it to match after a deploy.
+var version = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") ?? Environment.GetEnvironmentVariable("APP_VERSION") ?? "dev";
+app.MapGet("/", () => Results.Ok(new { name = "SplitMate API", status = "ok", version }));
 
 app.Run();

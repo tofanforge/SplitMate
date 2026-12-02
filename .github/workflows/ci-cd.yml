@@ -1,0 +1,203 @@
+# CI/CD for SplitMate.
+#
+#   Pull request to master  ->  CI only: API build + tests, web build, Docker image build + smoke test.
+#   Push to master          ->  CI, then (only if everything is green) deploy:
+#                                 1. API to Render (deploy hook), wait until the new commit is live
+#                                 2. Web app to Netlify (API upload of the CI-built bundle), wait until it's live
+#                                 3. Smoke test both
+#   Tag v*                  ->  app builds and GitHub Release (see apps.yml)
+#
+# One-time setup (Settings > Secrets and variables > Actions), see README "CI/CD":
+#   Variables: API_URL, WEB_URL
+#   Secrets:   RENDER_DEPLOY_HOOK_URL, NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID
+# Until the secrets exist the deploy jobs are skipped with a notice and the pipeline stays green.
+name: CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  # Never cancel a production deploy half-way; superseded PR runs can go.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  API_URL: ${{ vars.API_URL || 'https://splitmate-api.onrender.com' }}
+  WEB_URL: ${{ vars.WEB_URL || 'https://splitmate.netlify.app' }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  api:
+    name: API build & tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet restore
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet test -c Release --no-build --logger "trx;LogFileName=results.trx" --results-directory test-results
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: api-test-results
+          path: test-results
+
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v5
+        with:
+          name: web-dist
+          path: client/dist/splitmate/browser
+          retention-days: 7
+
+  docker:
+    name: Docker image & smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t splitmate-api:ci .
+      - name: Start the container and check /health
+        run: |
+          docker run -d --name api -p 8080:8080 \
+            -e PORT=8080 \
+            -e Jwt__Key=ci-only-key-not-a-secret-0123456789abcdef \
+            -e App__ApplyMigrationsOnStartup=false \
+            -e "ConnectionStrings__DefaultConnection=Server=none;Database=none" \
+            splitmate-api:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then echo; echo "API container is healthy"; exit 0; fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
+  deploy-api:
+    name: Deploy API (Render)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [api, web, docker]
+    runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.check.outputs.enabled }}
+    environment:
+      name: production
+      url: ${{ env.API_URL }}
+    steps:
+      - name: Check configuration
+        id: check
+        env: { HOOK: '${{ secrets.RENDER_DEPLOY_HOOK_URL }}' }
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice title=API deploy skipped::Add the RENDER_DEPLOY_HOOK_URL secret to deploy the API from CI."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Trigger Render deploy
+        if: steps.check.outputs.enabled == 'true'
+        env: { HOOK: '${{ secrets.RENDER_DEPLOY_HOOK_URL }}' }
+        run: curl -fsS -X POST "$HOOK" > /dev/null && echo "Deploy of ${GITHUB_SHA::7} requested"
+      - name: Wait until the new version is live
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          # The API reports the deployed commit (RENDER_GIT_COMMIT) at its root URL.
+          # Free Render builds + cold starts can take a while, so allow 20 minutes.
+          for i in $(seq 1 80); do
+            live=$(curl -fsS --max-time 60 "$API_URL/" | jq -r '.version // empty' || true)
+            echo "live: ${live:-unknown}  wanted: $GITHUB_SHA"
+            if [ "$live" = "$GITHUB_SHA" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::The API did not report commit $GITHUB_SHA within 20 minutes. Check the Render dashboard."
+          exit 1
+
+  deploy-web:
+    name: Deploy web (Netlify)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [deploy-api]
+    runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.check.outputs.enabled }}
+    environment:
+      name: production
+      url: ${{ env.WEB_URL }}
+    steps:
+      - name: Check configuration
+        id: check
+        env:
+          TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          SITE: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$SITE" ]; then
+            echo "::notice title=Web deploy skipped::Add the NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID secrets to deploy the web app from CI."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v5
+        if: steps.check.outputs.enabled == 'true'
+        with: { name: web-dist, path: site }
+      - name: Upload to Netlify and publish
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          SITE: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          (cd site && zip -qr ../site.zip .)
+          deploy=$(curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/zip" \
+            --data-binary @site.zip \
+            "https://api.netlify.com/api/v1/sites/$SITE/deploys?title=${GITHUB_SHA::7}")
+          id=$(echo "$deploy" | jq -r .id)
+          echo "Netlify deploy $id"
+          for i in $(seq 1 60); do
+            state=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.netlify.com/api/v1/deploys/$id" | jq -r .state)
+            echo "state: $state"
+            case "$state" in
+              ready) exit 0 ;;
+              error|rejected) echo "::error::Netlify deploy $id failed ($state)"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "::error::Netlify deploy $id was not ready after 5 minutes"
+          exit 1
+
+  smoke-test:
+    name: Production smoke test
+    # Only when this run actually deployed something.
+    if: always() && (needs.deploy-api.outputs.deployed == 'true' || needs.deploy-web.outputs.deployed == 'true') && !contains(needs.*.result, 'failure')
+    needs: [deploy-api, deploy-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the live API
+        if: needs.deploy-api.outputs.deployed == 'true'
+        run: |
+          status=$(curl -fsS --max-time 90 "$API_URL/health")
+          echo "API /health: $status"
+          [ "$status" = Healthy ]
+      - name: Check the live web app
+        if: needs.deploy-web.outputs.deployed == 'true'
+        run: |
+          code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$WEB_URL/groups")
+          echo "Web /groups (SPA route): $code"
+          [ "$code" = 200 ]
+          env=$(curl -fsS --max-time 30 "$WEB_URL/env.js")
+          echo "env.js: $env"
+          echo "$env" | grep -qF "$API_URL" || { echo "::error::env.js does not point at $API_URL"; exit 1; }
+          curl -fsSI --max-time 30 "$WEB_URL/" | grep -i '^x-frame-options' || { echo "::error::Security headers missing (_headers not applied)"; exit 1; }

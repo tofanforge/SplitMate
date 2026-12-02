@@ -1,41 +1,10 @@
-# Netlify: set the site's base directory to "client" and add an API_URL environment variable
-# pointing at the Render API (e.g. https://splitmate-api.onrender.com).
+# Netlify build settings, used only if you let Netlify build from Git (base directory "client",
+# environment variable API_URL = your Render URL). With the CI/CD workflow, GitHub Actions builds the
+# site and uploads it instead (see README "CI/CD"), so turn off Netlify's own builds.
+# Redirects and headers live in public/_redirects and public/_headers so they work either way.
 [build]
   command = "npm run build:web"
   publish = "dist/splitmate/browser"
 
 [build.environment]
   NODE_VERSION = "24"
-
-# Single-page app: let Angular handle every route.
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "DENY"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-
-[[headers]]
-  for = "/chunk-*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-[[headers]]
-  for = "/main-*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-[[headers]]
-  for = "/env.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Cache-Control = "no-cache"

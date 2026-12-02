@@ -69,14 +69,48 @@ Without SMTP configured, emails (invites, password reset links) are written to t
    - Optional email (Brevo free plan, 300 emails/day): `Email__Host=smtp-relay.brevo.com`, `Email__UserName`, `Email__Password` (SMTP key), `Email__FromEmail` (a verified sender).
    - Optional Google sign-in: `GoogleAuth__ClientId` (Google Cloud console → OAuth client ID → Web; add your Netlify URL as an authorized JavaScript origin).
 4. `Jwt__Key` is generated automatically. Migrations run on startup.
+5. Render's own auto-deploy is off (`autoDeploy: false`); the CI/CD pipeline deploys only commits that passed the tests. Copy the service's **Settings → Deploy Hook** URL for the `RENDER_DEPLOY_HOOK_URL` secret (see [CI/CD](#cicd)), or click **Manual Deploy** yourself.
 
 Free Render services sleep after ~15 minutes without traffic; the first request after that takes up to a minute. The app retries and reconnects automatically.
 
 ### 3. Web app — Netlify
-1. **Add new site → Import from Git**, pick the repo.
-2. Base directory: `client` (build command and publish directory come from `client/netlify.toml`).
-3. Add environment variable `API_URL` = your Render URL (e.g. `https://splitmate-api.onrender.com`).
-4. Deploy, then make sure that Netlify URL is in the API's `App__AllowedOrigins__0`.
+With the CI/CD pipeline (recommended), GitHub Actions builds the site and uploads it to Netlify:
+1. In Netlify: **Add new site → Deploy manually** and drop any folder (it's replaced by the first CI deploy). Rename the site if you like (e.g. `splitmate` → `https://splitmate.netlify.app`).
+2. Copy **Site configuration → Site ID** for the `NETLIFY_SITE_ID` secret, and create a token under **User settings → Applications → Personal access tokens** for `NETLIFY_AUTH_TOKEN`.
+3. Make sure the Netlify URL is in the API's `App__AllowedOrigins__0` and `App__ClientUrl`.
+
+Without CI/CD you can instead **Import from Git** with base directory `client` and an `API_URL` environment variable; `client/netlify.toml` holds the build settings.
+
+## CI/CD
+
+`.github/workflows/ci-cd.yml` runs on every pull request and every push to `master`:
+
+```
+pull request ─► API build + tests ─┐
+                Web build ─────────┼─► (push to master only) Deploy API ─► Deploy web ─► Smoke test
+                Docker build + run ┘     Render deploy hook,    Netlify API     /health, SPA route,
+                                         waits for new commit    upload          env.js, headers
+```
+
+- **CI** compiles the API in Release mode, runs the unit tests (results uploaded as an artifact), builds the web app, and builds the API Docker image and starts it to check `/health`.
+- **CD** happens only on `master` and only when every CI job is green. The API deploys first and the job waits until the API's root URL reports the new commit (`version`), then the exact web bundle CI built is published to Netlify, then a smoke test checks production.
+- Concurrent pushes queue up; a production deploy is never cancelled half-way. Superseded PR runs are cancelled.
+- Dependabot (`.github/dependabot.yml`) opens weekly grouped update PRs, which go through the same checks.
+- Tags `v*` build the Android/iOS/Windows/macOS apps and attach them to a GitHub Release (`apps.yml`).
+
+One-time setup in **GitHub → Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `API_URL` | Render URL, e.g. `https://splitmate-api.onrender.com` |
+| Variable | `WEB_URL` | Netlify URL, e.g. `https://splitmate.netlify.app` |
+| Secret | `RENDER_DEPLOY_HOOK_URL` | Render service → Settings → Deploy Hook |
+| Secret | `NETLIFY_AUTH_TOKEN` | Netlify personal access token |
+| Secret | `NETLIFY_SITE_ID` | Netlify site ID |
+
+Until the secrets exist, the deploy jobs are skipped with a notice and the pipeline stays green. Recommended: protect `master` (**Settings → Branches → Add rule**) and require the *API build & tests*, *Web build* and *Docker image & smoke test* checks, so nothing reaches production without passing.
+
+To release the apps: `git tag v1.0.0; git push origin v1.0.0`.
 
 ## Apps for every platform
 

@@ -35,7 +35,7 @@ client/netlify.toml          Web deployment (Netlify)
 
 ## Run locally
 
-Prerequisites: .NET 10 SDK, Node 22+, SQL Server Express (connection string in `src/SplitMate.API/appsettings.Development.json`).
+Prerequisites: .NET 10 SDK, Node 24+, SQL Server Express (connection string in `src/SplitMate.API/appsettings.Development.json`).
 
 ```powershell
 dotnet run --project src/SplitMate.API --launch-profile http     # API on http://localhost:5271 (Swagger at /swagger), migrates the DB on start

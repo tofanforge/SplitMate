@@ -18,6 +18,25 @@ public interface IEmailSender
     Task SendAsync(string to, string subject, string htmlBody, CancellationToken ct = default);
 }
 
+public interface ISmsSender
+{
+    /// <summary>True when SMS can be sent (a provider, or the development log provider, is configured).</summary>
+    bool IsEnabled { get; }
+    Task SendAsync(string toE164, string message, CancellationToken ct = default);
+}
+
+public interface INotificationSettingsService
+{
+    Task<NotificationSettingsDto> GetAsync(CancellationToken ct);
+    Task<NotificationSettingsDto> UpdateAsync(UpdateNotificationSettingsRequest request, CancellationToken ct);
+    Task StartPhoneVerificationAsync(PhoneNumberRequest request, CancellationToken ct);
+    Task<NotificationSettingsDto> VerifyPhoneAsync(VerifyPhoneRequest request, CancellationToken ct);
+    Task<NotificationSettingsDto> RemovePhoneAsync(CancellationToken ct);
+    Task SubscribePushAsync(PushSubscriptionRequest request, string? userAgent, CancellationToken ct);
+    Task UnsubscribePushAsync(string endpoint, CancellationToken ct);
+    Task<int> SendTestAsync(CancellationToken ct);
+}
+
 public interface IAuthService
 {
     Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct);

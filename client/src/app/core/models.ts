@@ -56,3 +56,10 @@ export interface Activity {
   impact: number | null; currency: string | null; isRead: boolean; createdAtUtc: string;
 }
 export interface RealtimeEvent { kind: string; groupId: string | null; expenseId: string | null; activity: Activity | null; }
+
+export type NotificationCategory = 'ExpenseAdded' | 'ExpenseChanged' | 'Payments' | 'Comments' | 'Groups' | 'Reminders';
+export interface NotificationSettings {
+  email: NotificationCategory[]; push: NotificationCategory[]; sms: NotificationCategory[];
+  phoneNumber: string | null; phoneVerified: boolean;
+  emailEnabled: boolean; pushEnabled: boolean; pushPublicKey: string | null; pushDevices: number; smsEnabled: boolean;
+}

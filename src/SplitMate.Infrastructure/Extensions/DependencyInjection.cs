@@ -55,6 +55,8 @@ public static class DependencyInjection
         services.Configure<AppOptions>(configuration.GetSection(AppOptions.Section));
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.Section));
         services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.Section));
+        services.Configure<PushOptions>(configuration.GetSection(PushOptions.Section));
+        services.Configure<SmsOptions>(configuration.GetSection(SmsOptions.Section));
 
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddScoped<UserDirectory>();
@@ -70,8 +72,19 @@ public static class DependencyInjection
         services.AddScoped<IRecurringExpenseProcessor, RecurringExpenseProcessor>();
         services.AddHostedService<RecurringExpenseWorker>();
 
+        // Notifications: email, SMS and Web Push, sent in the background after each change.
+        services.AddHttpClient<ISmsSender, SmsSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddHttpClient<WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddSingleton<NotificationQueue>();
+        services.AddScoped<NotificationDispatcher>();
+        services.AddScoped<INotificationSettingsService, NotificationSettingsService>();
+        services.AddHostedService<NotificationWorker>();
+
         return services;
     }
+
+    /// <summary>Creates a VAPID key pair for Web Push.</summary>
+    public static (string PublicKey, string PrivateKey) GenerateVapidKeys() => WebPushSender.GenerateKeys();
 
     public static async Task MigrateDatabaseAsync(this IServiceProvider services)
     {

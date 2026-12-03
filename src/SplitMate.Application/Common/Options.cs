@@ -40,6 +40,35 @@ public sealed class EmailOptions
     public string FromName { get; set; } = "SplitMate";
 }
 
+/// <summary>
+/// Web Push (VAPID) keys. Free: browsers deliver the notifications through their own push services.
+/// Generate a pair with <c>dotnet SplitMate.API.dll --generate-vapid-keys</c>.
+/// </summary>
+public sealed class PushOptions
+{
+    public const string Section = "Push";
+    public string? PublicKey { get; set; }
+    public string? PrivateKey { get; set; }
+
+    /// <summary>Contact for push services, e.g. <c>mailto:you@example.com</c> or your site URL.</summary>
+    public string? Subject { get; set; }
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(PublicKey) && !string.IsNullOrWhiteSpace(PrivateKey);
+}
+
+/// <summary>
+/// SMS delivery. <c>Provider</c>: <c>twilio</c> (needs AccountSid, AuthToken and From or MessagingServiceSid),
+/// <c>log</c> (development: messages are written to the log), or empty to turn SMS off.
+/// </summary>
+public sealed class SmsOptions
+{
+    public const string Section = "Sms";
+    public string? Provider { get; set; }
+    public string? AccountSid { get; set; }
+    public string? AuthToken { get; set; }
+    public string? From { get; set; }
+    public string? MessagingServiceSid { get; set; }
+}
+
 public sealed class GoogleAuthOptions
 {
     public const string Section = "GoogleAuth";

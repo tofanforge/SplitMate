@@ -233,3 +233,47 @@ public sealed class ExpensesController(IExpenseService expenses) : ControllerBas
         return NoContent();
     }
 }
+
+[ApiController, Authorize]
+[Route("api/me/notifications")]
+public sealed class NotificationsController(INotificationSettingsService notifications) : ControllerBase
+{
+    [HttpGet]
+    public Task<NotificationSettingsDto> Get(CancellationToken ct) => notifications.GetAsync(ct);
+
+    [HttpPut]
+    public Task<NotificationSettingsDto> Update(UpdateNotificationSettingsRequest request, CancellationToken ct) =>
+        notifications.UpdateAsync(request, ct);
+
+    /// <summary>Texts a 6-digit code to the number. Rate limited: each code costs an SMS.</summary>
+    [HttpPost("phone"), EnableRateLimiting("auth")]
+    public async Task<IActionResult> StartPhoneVerification(PhoneNumberRequest request, CancellationToken ct)
+    {
+        await notifications.StartPhoneVerificationAsync(request, ct);
+        return Accepted();
+    }
+
+    [HttpPost("phone/verify"), EnableRateLimiting("auth")]
+    public Task<NotificationSettingsDto> VerifyPhone(VerifyPhoneRequest request, CancellationToken ct) =>
+        notifications.VerifyPhoneAsync(request, ct);
+
+    [HttpDelete("phone")]
+    public Task<NotificationSettingsDto> RemovePhone(CancellationToken ct) => notifications.RemovePhoneAsync(ct);
+
+    [HttpPost("push-subscriptions")]
+    public async Task<IActionResult> Subscribe(PushSubscriptionRequest request, CancellationToken ct)
+    {
+        await notifications.SubscribePushAsync(request, Request.Headers.UserAgent.ToString(), ct);
+        return NoContent();
+    }
+
+    [HttpPost("push-subscriptions/remove")]
+    public async Task<IActionResult> Unsubscribe(PushUnsubscribeRequest request, CancellationToken ct)
+    {
+        await notifications.UnsubscribePushAsync(request.Endpoint, ct);
+        return NoContent();
+    }
+
+    [HttpPost("test"), EnableRateLimiting("auth")]
+    public async Task<IActionResult> SendTest(CancellationToken ct) => Ok(new { channels = await notifications.SendTestAsync(ct) });
+}

@@ -12,6 +12,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CURRENCIES, groupIcon, money, timeAgo } from '../core/format';
 import { Activity, Dashboard, FriendSummary, GroupSummary } from '../core/models';
+import { PushService } from '../core/push.service';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
 import { AvatarComponent, BalanceComponent } from '../shared/shared';
@@ -325,6 +326,10 @@ export class ActivityPage {
           <ion-item button (click)="changePassword(u.hasPassword)" detail="true">
             <ion-icon slot="start" name="lock-closed-outline"></ion-icon><ion-label>{{ u.hasPassword ? 'Change password' : 'Set a password' }}</ion-label>
           </ion-item>
+          <ion-item button routerLink="/settings/notifications" detail="true">
+            <ion-icon slot="start" name="notifications-outline"></ion-icon><ion-label>Notifications</ion-label>
+            <ion-note slot="end">Push, email, SMS</ion-note>
+          </ion-item>
         </ion-list>
         <ion-list lines="full" inset="true">
           <ion-item button (click)="logout()" detail="false"><ion-icon slot="start" name="log-out-outline" color="danger"></ion-icon><ion-label color="danger">Log out</ion-label></ion-item>
@@ -338,6 +343,7 @@ export class AccountPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
   private alertCtrl = inject(AlertController);
+  private push = inject(PushService);
   currencies = CURRENCIES;
   since = (d: string) => new Date(d).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
@@ -391,6 +397,8 @@ export class AccountPage {
   }
 
   async logout() {
-    if (await this.ui.confirm('Log out', 'Are you sure you want to log out?', 'Log out')) await this.auth.logout();
+    if (!(await this.ui.confirm('Log out', 'Are you sure you want to log out?', 'Log out'))) return;
+    await this.push.forgetDevice(); // this device stops getting this account's notifications
+    await this.auth.logout();
   }
 }

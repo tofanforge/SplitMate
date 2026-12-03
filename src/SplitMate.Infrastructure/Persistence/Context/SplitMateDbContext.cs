@@ -24,6 +24,7 @@ public sealed class SplitMateDbContext
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<ActivityRecipient> ActivityRecipients => Set<ActivityRecipient>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -90,6 +91,18 @@ public sealed class SplitMateDbContext
             entity.HasOne(s => s.Expense).WithMany(e => e.Shares).HasForeignKey(s => s.ExpenseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(s => new { s.UserId, s.ExpenseId });
+        });
+
+        builder.Entity<PushSubscription>(entity =>
+        {
+            entity.Property(s => s.Endpoint).HasMaxLength(2000).IsRequired();
+            entity.Property(s => s.EndpointHash).HasMaxLength(64).IsRequired();
+            entity.Property(s => s.P256dh).HasMaxLength(200).IsRequired();
+            entity.Property(s => s.Auth).HasMaxLength(100).IsRequired();
+            entity.Property(s => s.UserAgent).HasMaxLength(300);
+            entity.HasIndex(s => s.EndpointHash).IsUnique();
+            entity.HasIndex(s => s.UserId);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Comment>(entity =>

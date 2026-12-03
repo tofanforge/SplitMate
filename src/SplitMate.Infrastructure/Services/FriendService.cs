@@ -15,10 +15,7 @@ internal sealed class FriendService(
     UserDirectory directory,
     ActivityRecorder activity,
     BalanceLoader balances,
-    ExpenseService expenses,
-    IEmailSender emailSender,
-    IOptions<AppOptions> appOptions,
-    ILogger<FriendService> logger) : IFriendService
+    ExpenseService expenses) : IFriendService
 {
     private Guid Me => currentUser.UserId;
 
@@ -140,25 +137,7 @@ internal sealed class FriendService(
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
 
-        if (!string.IsNullOrEmpty(friend.Email))
-        {
-            try
-            {
-                var link = appOptions.Value.ClientUrl.TrimEnd('/') + (friend.IsPlaceholder
-                    ? $"/register?email={Uri.EscapeDataString(friend.Email)}"
-                    : "/tabs/friends");
-                await emailSender.SendAsync(friend.Email, $"Reminder from {me.Name} on SplitMate",
-                    $"""
-                    <p>Hi {Mapping.Html(friend.Name)},</p>
-                    <p>This is a friendly reminder from <b>{Mapping.Html(me.Name)}</b> that you owe <b>{Mapping.Html(amounts)}</b>.</p>
-                    <p><a href="{link}">Open SplitMate</a> to see the details or record a payment.</p>
-                    """, ct);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to send reminder email");
-            }
-        }
+        // The reminder email / push / SMS is sent by the notification dispatcher, following the friend's settings.
     }
 
     private FriendSummaryDto Summary(UserDto friend, List<Debt> debts, Dictionary<Guid, string> groupNames)

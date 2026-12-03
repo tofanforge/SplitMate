@@ -22,6 +22,28 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPa
 public sealed record UpdateProfileRequest(string Name, string DefaultCurrency);
 public sealed record PublicConfigDto(string? GoogleClientId, bool EmailEnabled);
 
+// ---------- Notifications ----------
+
+public sealed record NotificationSettingsDto(
+    List<NotificationCategory> Email,
+    List<NotificationCategory> Push,
+    List<NotificationCategory> Sms,
+    string? PhoneNumber,
+    bool PhoneVerified,
+    bool EmailEnabled,
+    bool PushEnabled,
+    string? PushPublicKey,
+    int PushDevices,
+    bool SmsEnabled);
+
+public sealed record UpdateNotificationSettingsRequest(
+    List<NotificationCategory>? Email, List<NotificationCategory>? Push, List<NotificationCategory>? Sms);
+
+public sealed record PhoneNumberRequest(string PhoneNumber);
+public sealed record VerifyPhoneRequest(string PhoneNumber, string Code);
+public sealed record PushSubscriptionRequest(string Endpoint, string P256dh, string Auth);
+public sealed record PushUnsubscribeRequest(string Endpoint);
+
 // ---------- Money ----------
 
 public sealed record CurrencyAmount(string Currency, decimal Amount);

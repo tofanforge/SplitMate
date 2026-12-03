@@ -144,3 +144,18 @@ public class RefreshToken
 
     public bool IsActive => RevokedAtUtc is null && ExpiresAtUtc > DateTime.UtcNow;
 }
+
+/// <summary>A browser / installed web app that receives push notifications (Web Push, VAPID).</summary>
+public class PushSubscription
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string Endpoint { get; set; } = string.Empty;
+
+    /// <summary>SHA-256 of <see cref="Endpoint"/>; endpoints are too long for a unique index.</summary>
+    public string EndpointHash { get; set; } = string.Empty;
+    public string P256dh { get; set; } = string.Empty;
+    public string Auth { get; set; } = string.Empty;
+    public string? UserAgent { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}

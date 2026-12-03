@@ -18,6 +18,7 @@ A Splitwise-style app for sharing expenses with friends and groups, with live up
 | Payments | Record settle-up payments between any two group members, or with a friend |
 | Activity | Feed of everything that affects you with "you owe / you get back" impact, unread badge, toasts |
 | Real time | Every change is pushed over SignalR (WebSockets) to all affected users; open screens refresh automatically |
+| Notifications | **Push** (Web Push: arrives even when the app is closed; browsers, installed web app on Android/Windows/Mac, iPhone from iOS 16.4 when added to the Home Screen; system notifications in the desktop app), **email** and **text messages (SMS)**. Each person chooses per channel which events reach them (new expenses, edits/deletions, payments, comments, groups & friends, reminders); phone numbers are verified with a code. Money notifications only go to the people involved. Sent in the background, so the app never waits for them |
 | Money | Per-currency balances (no conversion, like Splitwise free), exact cent rounding (largest-remainder) |
 
 ## Project layout
@@ -52,7 +53,9 @@ Run the tests:
 dotnet test
 ```
 
-Without SMTP configured, emails (invites, password reset links) are written to the API log instead of being sent.
+Without SMTP configured, emails (invites, password reset links, notifications) are written to the API log instead of being sent. In development, push uses the keys in `appsettings.Development.json` and SMS uses the `log` provider, so verification codes appear in the API log.
+
+Push notifications need the service worker, which only runs in the production build. To try them locally: `cd client; $env:API_URL="http://localhost:5271"; npm run build:web; node scripts/serve-dist.mjs`, then open http://localhost:8100 and turn on push under **Account → Notifications**.
 
 ## Deploy for free
 
@@ -69,6 +72,8 @@ Without SMTP configured, emails (invites, password reset links) are written to t
    - `App__ClientUrl` and `App__AllowedOrigins__0` — your Netlify URL (e.g. `https://splitmate.netlify.app`).
    - Optional email (Brevo free plan, 300 emails/day): `Email__Host=smtp-relay.brevo.com`, `Email__UserName`, `Email__Password` (SMTP key), `Email__FromEmail` (a verified sender).
    - Optional Google sign-in: `GoogleAuth__ClientId` (Google Cloud console → OAuth client ID → Web; add your Netlify URL as an authorized JavaScript origin).
+   - Push notifications (free): run `dotnet run --project src/SplitMate.API -- --generate-vapid-keys` once and paste the two values into `Push__PublicKey` and `Push__PrivateKey`. Keep the pair forever: new keys make every device subscribe again. Optionally set `Push__Subject` to `mailto:you@example.com`.
+   - Optional text messages: SMS is never truly free. With a [Twilio](https://www.twilio.com) trial (free credit; it can only text numbers you verify in Twilio) set `Sms__Provider=twilio`, `Sms__AccountSid`, `Sms__AuthToken` and `Sms__From` (your Twilio number). Leave `Sms__Provider` empty to hide SMS. Paid Twilio is about $0.008–0.08 per message depending on the country.
 4. `Jwt__Key` is generated automatically. Migrations run on startup.
 5. Render's own auto-deploy is off (`autoDeploy: false`); the CI/CD pipeline deploys only commits that passed the tests. Copy the service's **Settings → Deploy Hook** URL for the `RENDER_DEPLOY_HOOK_URL` secret (see [CI/CD](#cicd)), or click **Manual Deploy** yourself.
 
@@ -159,6 +164,9 @@ Notes:
 | `App:ApplyMigrationsOnStartup` | Apply EF migrations when the API starts |
 | `Email:*` | SMTP settings; leave `Host` empty to log emails instead |
 | `GoogleAuth:ClientId` | Enables "Continue with Google" |
+| `Push:PublicKey`, `Push:PrivateKey`, `Push:Subject` | Web Push (VAPID) keys; generate with `--generate-vapid-keys`. Empty = no push |
+| `Sms:Provider` | `twilio`, `log` (development: SMS, including verification codes, are written to the API log) or empty (off) |
+| `Sms:AccountSid`, `Sms:AuthToken`, `Sms:From` / `Sms:MessagingServiceSid` | Twilio credentials and sender |
 
 ## Known limitations
 

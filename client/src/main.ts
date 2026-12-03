@@ -1,7 +1,7 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { addIcons } from 'ionicons';
 import {
-  add, airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
+  add, airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, notificationsOutline, paperPlaneOutline, phonePortraitOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
 } from 'ionicons/icons';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
@@ -45,6 +45,9 @@ addIcons({
   'paw-outline': pawOutline,
   'people-outline': peopleOutline,
   'person-add-outline': personAddOutline,
+  'notifications-outline': notificationsOutline,
+  'paper-plane-outline': paperPlaneOutline,
+  'phone-portrait-outline': phonePortraitOutline,
   'person-circle-outline': personCircleOutline,
   'person-outline': personOutline,
   'person-remove-outline': personRemoveOutline,

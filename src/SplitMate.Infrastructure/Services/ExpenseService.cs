@@ -87,25 +87,93 @@ internal sealed class ExpenseService(
     {
         var expense = await LoadAsync(expenseId, ct, tracking: true);
         await EnsureCanEditAsync(expense, ct);
-        if (expense.IsPayment) throw new ValidationException("Payments are edited from the payment screen.");
+        if (expense.IsPayment) throw new ValidationException("This is a payment. Edit it as a payment instead.");
+        if (expense.IsDeleted) throw new ValidationException("Restore this expense before editing it.");
 
-        var before = Impacts(expense);
+        var before = Snapshot.Of(expense);
         var previousRecipients = await RecipientsAsync(expense, ct);
         db.ExpenseShares.RemoveRange(expense.Shares);
         expense.Shares = [];
 
         var group = await ApplyAsync(expense, request, ct);
-        expense.UpdatedById = Me;
-        expense.UpdatedAtUtc = DateTime.UtcNow;
-
-        var where = group is null ? string.Empty : $" in {Mapping.Quote(group.Name)}";
-        activity.Add(ActivityType.ExpenseUpdated, Me, $"updated {Mapping.Quote(expense.Description)}{where}",
-            previousRecipients.Union(await RecipientsAsync(expense, ct)), expense.GroupId, expense.Id,
-            impacts: Diff(Impacts(expense), before), currency: expense.Currency);
+        // The replacement shares already carry their (client-generated) ids, so EF would otherwise
+        // take them for existing rows and issue UPDATEs that hit nothing.
+        db.ExpenseShares.AddRange(expense.Shares);
+        var changes = await DescribeChangesAsync(before, expense, ct);
+        if (changes.Count > 0)
+        {
+            expense.UpdatedById = Me;
+            expense.UpdatedAtUtc = DateTime.UtcNow;
+            var where = group is null ? string.Empty : $" in {Mapping.Quote(group.Name)}";
+            activity.Add(ActivityType.ExpenseUpdated, Me,
+                $"updated {Mapping.Quote(before.Description)}{where}: {string.Join("; ", changes)}",
+                previousRecipients.Union(await RecipientsAsync(expense, ct)), expense.GroupId, expense.Id,
+                impacts: Diff(Impacts(expense), before.Impacts), currency: expense.Currency);
+        }
 
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
         return await GetAsync(expense.Id, ct);
+    }
+
+    public async Task<ExpenseDto> UpdatePaymentAsync(Guid paymentId, PaymentRequest request, CancellationToken ct)
+    {
+        var payment = await LoadAsync(paymentId, ct, tracking: true);
+        await EnsureCanEditAsync(payment, ct);
+        if (!payment.IsPayment) throw new ValidationException("This is an expense, not a payment.");
+        if (payment.IsDeleted) throw new ValidationException("Restore this payment before editing it.");
+
+        // A payment stays where it was recorded (its group, or between friends).
+        var updated = await BuildPaymentAsync(request with { GroupId = payment.GroupId }, ct);
+
+        var before = Snapshot.Of(payment);
+        var previousRecipients = await RecipientsAsync(payment, ct);
+        db.ExpenseShares.RemoveRange(payment.Shares);
+        payment.Shares = [];
+        foreach (var share in updated.Shares)
+        {
+            payment.Shares.Add(new ExpenseShare
+            {
+                ExpenseId = payment.Id, UserId = share.UserId, PaidShare = share.PaidShare, OwedShare = share.OwedShare
+            });
+        }
+        db.ExpenseShares.AddRange(payment.Shares);
+        payment.Amount = updated.Amount;
+        payment.Currency = updated.Currency;
+        payment.Date = updated.Date;
+        payment.Notes = updated.Notes;
+
+        var changes = await DescribeChangesAsync(before, payment, ct);
+        if (changes.Count > 0)
+        {
+            payment.UpdatedById = Me;
+            payment.UpdatedAtUtc = DateTime.UtcNow;
+            activity.Add(ActivityType.PaymentUpdated, Me,
+                $"updated a payment{await WhereAsync(payment, ct)}: {string.Join("; ", changes)}",
+                previousRecipients.Union(await RecipientsAsync(payment, ct)), payment.GroupId, payment.Id,
+                impacts: Diff(Impacts(payment), before.Impacts), currency: payment.Currency);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
+        return await GetAsync(payment.Id, ct);
+    }
+
+    public async Task<List<ActivityDto>> GetHistoryAsync(Guid expenseId, CancellationToken ct)
+    {
+        var expense = await LoadAsync(expenseId, ct);
+        await EnsureCanViewAsync(expense, ct);
+
+        var rows = await db.Activities.AsNoTracking()
+            .Where(a => a.ExpenseId == expenseId && a.Type != ActivityType.CommentAdded)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .Take(100)
+            .ToListAsync(ct);
+        var users = await directory.GetUsersAsync(rows.Select(a => a.ActorId), ct);
+        return rows.Select(a => new ActivityDto(
+                a.Id, a.Type, users.Get(a.ActorId), a.Summary, a.GroupId, a.ExpenseId, null, null, true,
+                DateTime.SpecifyKind(a.CreatedAtUtc, DateTimeKind.Utc)))
+            .ToList();
     }
 
     public async Task DeleteAsync(Guid expenseId, CancellationToken ct)
@@ -272,6 +340,87 @@ internal sealed class ExpenseService(
         comment.IsDeleted = true;
         await db.SaveChangesAsync(ct);
     }
+
+    // ---------- change tracking ----------
+
+    /// <summary>What an expense looked like before an edit, to describe the edit afterwards.</summary>
+    private sealed record Snapshot(
+        string Description, decimal Amount, string Currency, DateTime Date, string Category, Guid? GroupId, string? GroupName,
+        string? Notes, RepeatInterval Repeat, SplitType SplitType,
+        Dictionary<Guid, decimal> Paid, Dictionary<Guid, decimal> Owed, Dictionary<Guid, decimal> Impacts)
+    {
+        public static Snapshot Of(Expense e) => new(
+            e.Description, e.Amount, e.Currency, e.Date, e.Category, e.GroupId, e.Group?.Name, e.Notes, e.Repeat, e.SplitType,
+            e.Shares.Where(s => s.PaidShare != 0).ToDictionary(s => s.UserId, s => s.PaidShare),
+            e.Shares.Where(s => s.OwedShare != 0).ToDictionary(s => s.UserId, s => s.OwedShare),
+            ExpenseService.Impacts(e));
+    }
+
+    /// <summary>Human-readable list of what changed, e.g. <c>amount INR 900.00 → INR 1,200.00</c>.</summary>
+    private async Task<List<string>> DescribeChangesAsync(Snapshot before, Expense after, CancellationToken ct)
+    {
+        var afterPaid = after.Shares.Where(s => s.PaidShare != 0).ToDictionary(s => s.UserId, s => s.PaidShare);
+        var afterOwed = after.Shares.Where(s => s.OwedShare != 0).ToDictionary(s => s.UserId, s => s.OwedShare);
+        var users = await directory.GetUsersAsync(
+            before.Paid.Keys.Concat(before.Owed.Keys).Concat(afterPaid.Keys).Concat(afterOwed.Keys), ct);
+        string Names(IEnumerable<Guid> ids) => Join(ids.Select(id => users.Get(id).Name).Order().ToList());
+        static string Money(string currency, decimal amount) => $"{currency} {amount:N2}";
+
+        var changes = new List<string>();
+        if (before.Description != after.Description) changes.Add($"renamed to {Mapping.Quote(after.Description)}");
+        if (before.Amount != after.Amount || before.Currency != after.Currency)
+            changes.Add($"amount {Money(before.Currency, before.Amount)} → {Money(after.Currency, after.Amount)}");
+        if (before.Date.Date != after.Date.Date) changes.Add($"date {before.Date:d MMM yyyy} → {after.Date:d MMM yyyy}");
+        if (before.GroupId != after.GroupId)
+            changes.Add(after.Group is null ? "moved out of the group" : $"moved to {Mapping.Quote(after.Group.Name)}");
+
+        if (after.IsPayment)
+        {
+            var (fromBefore, toBefore) = (before.Paid.Keys.FirstOrDefault(), before.Owed.Keys.FirstOrDefault());
+            var (fromAfter, toAfter) = (afterPaid.Keys.FirstOrDefault(), afterOwed.Keys.FirstOrDefault());
+            if (fromBefore != fromAfter || toBefore != toAfter)
+                changes.Add($"now from {users.Get(fromAfter).Name} to {users.Get(toAfter).Name}");
+        }
+        else
+        {
+            if (!afterPaid.Keys.ToHashSet().SetEquals(before.Paid.Keys)) changes.Add($"paid by {Names(afterPaid.Keys)}");
+            else if (before.Amount == after.Amount && !SameShares(before.Paid, afterPaid)) changes.Add("changed who paid what");
+
+            var added = afterOwed.Keys.Except(before.Owed.Keys).ToList();
+            var removed = before.Owed.Keys.Except(afterOwed.Keys).ToList();
+            if (added.Count > 0) changes.Add($"added {Names(added)} to the split");
+            if (removed.Count > 0) changes.Add($"removed {Names(removed)} from the split");
+            if (before.SplitType != after.SplitType) changes.Add($"now split {SplitText(after.SplitType)}");
+            else if (added.Count == 0 && removed.Count == 0 && before.Amount == after.Amount && !SameShares(before.Owed, afterOwed))
+                changes.Add("changed who owes what");
+
+            if (before.Category != after.Category) changes.Add($"category → {after.Category}");
+            if (before.Repeat != after.Repeat)
+                changes.Add(after.Repeat == RepeatInterval.None ? "stopped repeating" : $"repeats {after.Repeat.ToString().ToLowerInvariant()}");
+        }
+
+        if ((before.Notes ?? "") != (after.Notes ?? "")) changes.Add(string.IsNullOrEmpty(after.Notes) ? "removed the note" : "changed the note");
+        return changes;
+    }
+
+    private static bool SameShares(Dictionary<Guid, decimal> a, Dictionary<Guid, decimal> b) =>
+        a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && v == kv.Value);
+
+    private static string Join(List<string> items) => items.Count switch
+    {
+        0 => "nobody",
+        1 => items[0],
+        _ => string.Join(", ", items[..^1]) + " and " + items[^1]
+    };
+
+    private static string SplitText(SplitType type) => type switch
+    {
+        SplitType.Equal => "equally",
+        SplitType.Exact => "by exact amounts",
+        SplitType.Percent => "by percentages",
+        SplitType.Shares => "by shares",
+        _ => "by adjustment"
+    };
 
     // ---------- helpers ----------
 

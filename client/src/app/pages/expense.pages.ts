@@ -9,7 +9,7 @@ import {
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CATEGORIES, CURRENCIES, REPEAT_OPTIONS, category, fromDateInput, money, round2, timeAgo, toDateInput } from '../core/format';
-import { Comment, Expense, GroupSummary, RepeatInterval, SaveExpense, SplitType, User } from '../core/models';
+import { Activity, Comment, Expense, GroupSummary, RepeatInterval, SaveExpense, SplitType, User } from '../core/models';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
 import { AvatarComponent } from '../shared/shared';
@@ -69,10 +69,12 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
                   @for (f of friendChoices(); track f.id) { <ion-select-option [value]="f">{{ f.name }}</ion-select-option> }
                 </ion-select>
               </ion-item>
-            } @else if (people().length < 2) {
-              <ion-item><ion-label class="muted small ion-text-wrap">Add friends from the Friends tab to split with them, or pick a group.</ion-label></ion-item>
             }
           }
+          <ion-item button detail="false" (click)="addSomeoneNew()" [disabled]="busy()">
+            <ion-icon slot="start" name="person-add-outline" color="primary"></ion-icon>
+            <ion-label color="primary">{{ groupId() ? 'Add someone to this group' : 'Add someone new' }}</ion-label>
+          </ion-item>
 
           <ion-item>
             <ion-icon slot="start" [name]="cat().icon" [style.color]="cat().color"></ion-icon>
@@ -281,9 +283,36 @@ export class ExpenseFormPage {
   }
 
   addPerson(u: User | null) {
-    if (!u) return;
+    if (!u || this.people().some(p => p.id === u.id)) return;
     this.people.update(p => [...p, u]);
     this.included[u.id] = true;
+  }
+
+  /** Adds a person who isn't in the group / friend list yet (they get an invite email) and includes them in the split. */
+  async addSomeoneNew() {
+    const groupId = this.groupId();
+    const person = await this.ui.askPerson(groupId ? 'Add to this group' : 'Add someone new');
+    if (!person) return;
+    this.busy.set(true);
+    try {
+      const email = person.email.toLowerCase();
+      let added: User | undefined;
+      if (groupId) {
+        const g = await this.api.addMember(groupId, { email: person.email, name: person.name || null });
+        added = g.members.map(m => m.user).find(u => u.email?.toLowerCase() === email);
+      } else {
+        added = await this.api.addFriend({ email: person.email, name: person.name || null });
+        this.friends.update(f => (f.some(x => x.id === added!.id) ? f : [...f, added!]));
+      }
+      if (!added) throw new Error('Could not add that person.');
+      this.addPerson(added);
+      this.realtime.notifyLocalChange();
+      await this.ui.toast(`${added.name} added to the split`, 'success');
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   removePerson(id: string) {
@@ -422,7 +451,7 @@ export class ExpenseFormPage {
             @if (x.isDeleted) {
               <ion-button (click)="restore()">Restore</ion-button>
             } @else {
-              @if (!x.isPayment) { <ion-button [routerLink]="['/expenses', x.id, 'edit']" aria-label="Edit"><ion-icon slot="icon-only" name="create-outline"></ion-icon></ion-button> }
+              <ion-button [routerLink]="editLink(x)" aria-label="Edit"><ion-icon slot="icon-only" name="create-outline"></ion-icon></ion-button>
               <ion-button (click)="remove()" aria-label="Delete"><ion-icon slot="icon-only" name="trash-outline"></ion-icon></ion-button>
             }
           }
@@ -459,6 +488,14 @@ export class ExpenseFormPage {
           }
         </ion-list>
         @if (x.notes) { <div class="notes"><b>Notes</b><p>{{ x.notes }}</p></div> }
+        @if (!x.isDeleted) {
+          <div class="ion-padding-horizontal">
+            <ion-button expand="block" fill="outline" [routerLink]="editLink(x)">
+              <ion-icon slot="start" name="create-outline"></ion-icon>
+              {{ x.isPayment ? 'Edit payment' : 'Edit amount, people or split' }}
+            </ion-button>
+          </div>
+        }
         <ion-list lines="full">
           <ion-list-header>Comments</ion-list-header>
           @for (c of comments(); track c.id) {
@@ -474,6 +511,20 @@ export class ExpenseFormPage {
             </ion-item>
           } @empty { <ion-item><ion-label class="muted">No comments yet.</ion-label></ion-item> }
         </ion-list>
+        @if (history().length) {
+          <ion-list lines="full">
+            <ion-list-header>History</ion-list-header>
+            @for (h of history(); track h.id) {
+              <ion-item>
+                <sm-avatar slot="start" [name]="h.actor.name" [id]="h.actor.id" [size]="28" />
+                <ion-label class="ion-text-wrap">
+                  <p><b>{{ name(h.actor) }}</b> {{ h.summary }}</p>
+                  <p class="muted small">{{ ago(h.createdAtUtc) }}</p>
+                </ion-label>
+              </ion-item>
+            }
+          </ion-list>
+        }
       } @else if (live.loading()) {
         <div class="ion-padding"><ion-skeleton-text animated style="height:120px"></ion-skeleton-text></div>
       }
@@ -498,6 +549,7 @@ export class ExpenseDetailPage {
   id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
   e = signal<Expense | null>(null);
   comments = signal<Comment[]>([]);
+  history = signal<Activity[]>([]);
   comment = '';
   me = computed(() => this.auth.user()?.id);
   cat = computed(() => category(this.e()?.category ?? 'general'));
@@ -506,12 +558,14 @@ export class ExpenseDetailPage {
   when = (d: string) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   dateText = (d: string) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   name = (u: User) => (u.id === this.me() ? 'You' : u.name);
+  editLink = (x: Expense) => (x.isPayment ? ['/payments', x.id, 'edit'] : ['/expenses', x.id, 'edit']);
 
   live = liveLoad(async () => {
     try {
-      const [e, c] = await Promise.all([this.api.expense(this.id), this.api.comments(this.id)]);
+      const [e, c, h] = await Promise.all([this.api.expense(this.id), this.api.comments(this.id), this.api.expenseHistory(this.id)]);
       this.e.set(e);
       this.comments.set(c);
+      this.history.set(h);
     } catch (err) {
       await this.ui.error(err);
       await this.nav.navigateBack('/tabs/activity');
@@ -534,6 +588,7 @@ export class ExpenseDetailPage {
   async restore() {
     try {
       this.e.set(await this.api.restoreExpense(this.id));
+      this.history.set(await this.api.expenseHistory(this.id));
       this.realtime.notifyLocalChange();
       await this.ui.toast('Restored', 'success');
     } catch (e) {

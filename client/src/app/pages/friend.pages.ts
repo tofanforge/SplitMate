@@ -169,12 +169,12 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
     <ion-header>
       <ion-toolbar color="primary">
         <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/groups"></ion-back-button></ion-buttons>
-        <ion-title>Settle up</ion-title>
+        <ion-title>{{ editId ? 'Edit payment' : 'Settle up' }}</ion-title>
         <ion-buttons slot="end"><ion-button strong (click)="save()" [disabled]="busy()">Save</ion-button></ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      @if (suggestions().length) {
+      @if (!editId && suggestions().length) {
         <ion-list lines="full">
           <ion-list-header>Choose a balance to settle</ion-list-header>
           @for (s of suggestions(); track $index) {
@@ -190,7 +190,7 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
         </ion-list>
       }
       <ion-list lines="full">
-        <ion-list-header>Record a payment</ion-list-header>
+        <ion-list-header>{{ editId ? 'Payment details' : 'Record a payment' }}</ion-list-header>
         <ion-item>
           <ion-select label="Payer" [(ngModel)]="fromId" interface="popover">
             @for (p of people(); track p.id) { <ion-select-option [value]="p.id">{{ p.id === me() ? 'You' : p.name }}</ion-select-option> }
@@ -212,7 +212,7 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
       </ion-list>
       <div class="ion-padding">
         <ion-button expand="block" (click)="save()" [disabled]="busy()">
-          @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { Record payment }
+          @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { {{ editId ? 'Save changes' : 'Record payment' }} }
         </ion-button>
         <p class="muted small center">This records a payment you made outside SplitMate (cash, bank transfer, UPI…). No money is moved.</p>
       </div>
@@ -225,7 +225,10 @@ export class SettleUpPage {
   private router = inject(Router);
   private realtime = inject(RealtimeService);
   private nav = inject(NavController);
-  private q = inject(ActivatedRoute).snapshot.queryParamMap;
+  private route = inject(ActivatedRoute).snapshot;
+  private q = this.route.queryParamMap;
+  /** Set when editing an existing payment (/payments/:id/edit). */
+  editId = this.route.paramMap.get('id');
   groupId = this.q.get('groupId');
   friendId = this.q.get('friendId');
   currencies = CURRENCIES;
@@ -248,6 +251,10 @@ export class SettleUpPage {
     const me = this.auth.user()!;
     const meUser: User = { id: me.id, name: me.name, email: me.email, isPlaceholder: false };
     try {
+      if (this.editId) {
+        await this.loadPayment(this.editId, meUser);
+        return;
+      }
       if (this.groupId) {
         const g = await this.api.group(this.groupId);
         this.people.set(g.members.map(m => m.user));
@@ -278,6 +285,30 @@ export class SettleUpPage {
     }
   }
 
+  private async loadPayment(id: string, meUser: User) {
+    const p = await this.api.expense(id);
+    if (!p.isPayment) throw new Error('This is an expense, not a payment.');
+    const from = p.shares.find(s => s.paidShare > 0)!.user;
+    const to = p.shares.find(s => s.owedShare > 0)!.user;
+    if (p.groupId) {
+      const g = await this.api.group(p.groupId);
+      const people = g.members.map(m => m.user);
+      for (const u of [from, to]) if (!people.some(x => x.id === u.id)) people.push(u);
+      this.people.set(people);
+    } else {
+      this.people.set([meUser, ...[from, to].filter(u => u.id !== meUser.id)]);
+    }
+    this.paymentGroupId = p.groupId;
+    this.fromId = from.id;
+    this.toId = to.id;
+    this.amount = p.amount;
+    this.currency = p.currency;
+    this.date = toDateInput(p.date);
+    this.notes = p.notes ?? '';
+  }
+
+  private paymentGroupId: string | null = null;
+
   pick(s: Suggestion) {
     this.fromId = s.from.id;
     this.toId = s.to.id;
@@ -294,6 +325,16 @@ export class SettleUpPage {
     if (!this.fromId || !this.toId || this.fromId === this.toId) { await this.ui.toast('Choose two different people', 'danger'); return; }
     this.busy.set(true);
     try {
+      if (this.editId) {
+        await this.api.updatePayment(this.editId, {
+          groupId: this.paymentGroupId, fromUserId: this.fromId, toUserId: this.toId, amount: this.amount,
+          currency: this.currency, date: fromDateInput(this.date), notes: this.notes || null,
+        });
+        this.realtime.notifyLocalChange();
+        await this.ui.toast('Payment updated', 'success');
+        await this.nav.navigateBack(`/expenses/${this.editId}`);
+        return;
+      }
       await this.api.createPayment({
         groupId: this.groupId ?? (this.pickedGroupId === undefined ? null : this.pickedGroupId),
         fromUserId: this.fromId, toUserId: this.toId, amount: this.amount, currency: this.currency,

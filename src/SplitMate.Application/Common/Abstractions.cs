@@ -72,6 +72,8 @@ public interface IExpenseService
     Task DeleteAsync(Guid expenseId, CancellationToken ct);
     Task<ExpenseDto> RestoreAsync(Guid expenseId, CancellationToken ct);
     Task<ExpenseDto> CreatePaymentAsync(PaymentRequest request, CancellationToken ct);
+    Task<ExpenseDto> UpdatePaymentAsync(Guid paymentId, PaymentRequest request, CancellationToken ct);
+    Task<List<ActivityDto>> GetHistoryAsync(Guid expenseId, CancellationToken ct);
     Task<List<CommentDto>> GetCommentsAsync(Guid expenseId, CancellationToken ct);
     Task<CommentDto> AddCommentAsync(Guid expenseId, AddCommentRequest request, CancellationToken ct);
     Task DeleteCommentAsync(Guid expenseId, Guid commentId, CancellationToken ct);

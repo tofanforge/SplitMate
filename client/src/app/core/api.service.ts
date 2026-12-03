@@ -69,6 +69,8 @@ export class ApiService {
   deleteExpense(id: string) { return this.delete(`/api/expenses/${id}`); }
   restoreExpense(id: string) { return this.post<Expense>(`/api/expenses/${id}/restore`); }
   createPayment(body: PaymentRequest) { return this.post<Expense>('/api/payments', body); }
+  updatePayment(id: string, body: PaymentRequest) { return this.put<Expense>(`/api/payments/${id}`, body); }
+  expenseHistory(id: string) { return this.get<Activity[]>(`/api/expenses/${id}/history`); }
   comments(id: string) { return this.get<Comment[]>(`/api/expenses/${id}/comments`); }
   addComment(id: string, content: string) { return this.post<Comment>(`/api/expenses/${id}/comments`, { content }); }
   deleteComment(id: string, commentId: string) { return this.delete(`/api/expenses/${id}/comments/${commentId}`); }

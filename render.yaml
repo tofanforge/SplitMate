@@ -38,3 +38,22 @@ services:
       # Optional: Google sign-in (OAuth client ID from Google Cloud console, free).
       - key: GoogleAuth__ClientId
         sync: false
+      # Push notifications (free, Web Push). Generate a pair locally:
+      #   dotnet run --project src/SplitMate.API -- --generate-vapid-keys
+      - key: Push__PublicKey
+        sync: false
+      - key: Push__PrivateKey
+        sync: false
+      # Contact for push services: your site URL or mailto:you@example.com
+      - key: Push__Subject
+        sync: false
+      # Optional SMS (Twilio; the free trial only texts numbers verified in your Twilio account).
+      # Set Sms__Provider=twilio to turn it on.
+      - key: Sms__Provider
+        sync: false
+      - key: Sms__AccountSid
+        sync: false
+      - key: Sms__AuthToken
+        sync: false
+      - key: Sms__From
+        sync: false

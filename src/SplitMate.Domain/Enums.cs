@@ -54,3 +54,24 @@ public enum ActivityType
     FriendRemoved = 16,
     Reminder = 17
 }
+
+/// <summary>Kinds of events people can choose to be notified about, per channel (email, push, SMS).</summary>
+[Flags]
+public enum NotificationCategory
+{
+    None = 0,
+    ExpenseAdded = 1,
+    /// <summary>An expense was edited, deleted or restored.</summary>
+    ExpenseChanged = 2,
+    /// <summary>Payments added, edited, deleted or restored.</summary>
+    Payments = 4,
+    Comments = 8,
+    /// <summary>Groups and friends: created, renamed, deleted, members added/removed.</summary>
+    Groups = 16,
+    Reminders = 32,
+
+    All = ExpenseAdded | ExpenseChanged | Payments | Comments | Groups | Reminders,
+    EmailDefault = ExpenseAdded | ExpenseChanged | Payments | Groups | Reminders,
+    PushDefault = All,
+    SmsDefault = Payments | Reminders
+}

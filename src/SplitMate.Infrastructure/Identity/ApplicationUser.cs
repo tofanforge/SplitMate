@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using SplitMate.Domain;
 
 namespace SplitMate.Infrastructure.Identity;
 
@@ -17,4 +18,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public bool IsPlaceholder { get; set; }
 
     public Guid? InvitedById { get; set; }
+
+    // Notification preferences: which kinds of events reach this person on each channel.
+    // The phone number for SMS uses Identity's PhoneNumber / PhoneNumberConfirmed.
+    public NotificationCategory EmailNotifications { get; set; } = NotificationCategory.EmailDefault;
+    public NotificationCategory PushNotifications { get; set; } = NotificationCategory.PushDefault;
+    public NotificationCategory SmsNotifications { get; set; } = NotificationCategory.SmsDefault;
 }

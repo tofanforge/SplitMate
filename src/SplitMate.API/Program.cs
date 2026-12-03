@@ -10,6 +10,15 @@ using SplitMate.API.Infrastructure;
 using SplitMate.Application.Common;
 using SplitMate.Infrastructure.Extensions;
 
+// `dotnet SplitMate.API.dll --generate-vapid-keys` prints a key pair for Web Push (Push__PublicKey / Push__PrivateKey).
+if (args.Contains("--generate-vapid-keys"))
+{
+    var (publicKey, privateKey) = SplitMate.Infrastructure.Extensions.DependencyInjection.GenerateVapidKeys();
+    Console.WriteLine($"Push__PublicKey={publicKey}");
+    Console.WriteLine($"Push__PrivateKey={privateKey}");
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Render (and most free hosts) provide the port to listen on via $PORT.

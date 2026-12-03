@@ -26,6 +26,7 @@ export const routes: Routes = [
   { path: 'friends/:id', canActivate: [authGuard], loadComponent: () => import('./pages/friend.pages').then(m => m.FriendDetailPage) },
   { path: 'settle', canActivate: [authGuard], loadComponent: () => import('./pages/friend.pages').then(m => m.SettleUpPage) },
   { path: 'payments/:id/edit', canActivate: [authGuard], loadComponent: () => import('./pages/friend.pages').then(m => m.SettleUpPage) },
+  { path: 'settings/notifications', canActivate: [authGuard], loadComponent: () => import('./pages/notifications.page').then(m => m.NotificationsPage) },
   { path: 'expenses/new', canActivate: [authGuard], loadComponent: () => import('./pages/expense.pages').then(m => m.ExpenseFormPage) },
   { path: 'expenses/:id', canActivate: [authGuard], loadComponent: () => import('./pages/expense.pages').then(m => m.ExpenseDetailPage) },
   { path: 'expenses/:id/edit', canActivate: [authGuard], loadComponent: () => import('./pages/expense.pages').then(m => m.ExpenseFormPage) },

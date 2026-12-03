@@ -1,11 +1,13 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
+import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
 import { Subject, debounceTime } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { API_URL } from './config';
 import { RealtimeEvent } from './models';
+import { PushService } from './push.service';
 
 /**
  * Keeps a SignalR connection open while signed in. Every change made by anyone that affects you
@@ -16,6 +18,8 @@ export class RealtimeService {
   private auth = inject(AuthService);
   private api = inject(ApiService);
   private toasts = inject(ToastController);
+  private push = inject(PushService);
+  private router = inject(Router);
   private connection: HubConnection | null = null;
   private readonly raw = new Subject<RealtimeEvent | null>();
 
@@ -26,8 +30,12 @@ export class RealtimeService {
 
   constructor() {
     effect(() => {
-      if (this.auth.user()) void this.start();
-      else void this.stop();
+      if (this.auth.user()) {
+        void this.start();
+        void this.push.resync(); // a browser already subscribed to push now belongs to this account
+      } else {
+        void this.stop();
+      }
     });
 
     // Catch up after the device wakes up or the tab becomes visible again.
@@ -88,6 +96,9 @@ export class RealtimeService {
     const a = evt.activity;
     if (a && !a.isRead && a.actor.id !== this.auth.user()?.id) {
       this.unread.update(n => n + 1);
+      // In the background without real push on this device (e.g. the desktop app): show a system notification.
+      const link = a.expenseId ? `/expenses/${a.expenseId}` : a.groupId ? `/groups/${a.groupId}` : '/tabs/activity';
+      this.push.showFromLiveEvent(a.actor.name, a.summary, a.id, () => void this.router.navigateByUrl(link));
       const toast = await this.toasts.create({
         message: `${a.actor.name} ${a.summary}`,
         duration: 3500,

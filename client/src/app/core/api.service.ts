@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from './config';
 import {
-  Activity, AddPerson, Comment, Dashboard, Expense, FriendDetail, FriendSummary, GroupDetail, GroupInviteInfo,
+  Activity, AddPerson, NotificationCategory, NotificationSettings, Comment, Dashboard, Expense, FriendDetail, FriendSummary, GroupDetail, GroupInviteInfo,
   GroupSummary, GroupType, Me, Paged, PaymentRequest, SaveExpense, User,
 } from './models';
 
@@ -20,6 +20,7 @@ export class ApiService {
   private post<T>(path: string, body: unknown = {}) { return firstValueFrom(this.http.post<T>(`${API_URL}${path}`, body)); }
   private put<T>(path: string, body: unknown) { return firstValueFrom(this.http.put<T>(`${API_URL}${path}`, body)); }
   private delete(path: string) { return firstValueFrom(this.http.delete<void>(`${API_URL}${path}`)); }
+  private deleteReturning<T>(path: string) { return firstValueFrom(this.http.delete<T>(`${API_URL}${path}`)); }
 
   // Auth / account
   forgotPassword(email: string) { return this.post<void>('/api/auth/forgot-password', { email }); }
@@ -74,4 +75,20 @@ export class ApiService {
   comments(id: string) { return this.get<Comment[]>(`/api/expenses/${id}/comments`); }
   addComment(id: string, content: string) { return this.post<Comment>(`/api/expenses/${id}/comments`, { content }); }
   deleteComment(id: string, commentId: string) { return this.delete(`/api/expenses/${id}/comments/${commentId}`); }
+
+  // Notifications
+  notificationSettings() { return this.get<NotificationSettings>('/api/me/notifications'); }
+  updateNotificationSettings(body: { email?: NotificationCategory[]; push?: NotificationCategory[]; sms?: NotificationCategory[] }) {
+    return this.put<NotificationSettings>('/api/me/notifications', body);
+  }
+  sendPhoneCode(phoneNumber: string) { return this.post<void>('/api/me/notifications/phone', { phoneNumber }); }
+  verifyPhone(phoneNumber: string, code: string) {
+    return this.post<NotificationSettings>('/api/me/notifications/phone/verify', { phoneNumber, code });
+  }
+  removePhone() { return this.deleteReturning<NotificationSettings>('/api/me/notifications/phone'); }
+  addPushSubscription(sub: { endpoint: string; p256dh: string; auth: string }) {
+    return this.post<void>('/api/me/notifications/push-subscriptions', sub);
+  }
+  removePushSubscription(endpoint: string) { return this.post<void>('/api/me/notifications/push-subscriptions/remove', { endpoint }); }
+  sendTestNotification() { return this.post<{ channels: number }>('/api/me/notifications/test'); }
 }

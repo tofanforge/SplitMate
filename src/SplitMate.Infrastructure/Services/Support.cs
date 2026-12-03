@@ -125,7 +125,8 @@ internal sealed class UserDirectory(
 }
 
 /// <summary>Queues activity rows and pushes them to recipients over SignalR after they are saved.</summary>
-internal sealed class ActivityRecorder(IRealtimeNotifier notifier, SplitMateDbContext db, ILogger<ActivityRecorder> logger)
+internal sealed class ActivityRecorder(
+    IRealtimeNotifier notifier, SplitMateDbContext db, NotificationQueue notifications, ILogger<ActivityRecorder> logger)
 {
     private readonly List<Activity> pending = [];
 
@@ -172,6 +173,8 @@ internal sealed class ActivityRecorder(IRealtimeNotifier notifier, SplitMateDbCo
     public async Task PublishAsync(CancellationToken ct)
     {
         if (pending.Count == 0) return;
+        // Email / push / SMS go out in the background (NotificationWorker).
+        foreach (var activity in pending) notifications.Enqueue(activity.Id);
         try
         {
             var actorIds = pending.Select(a => a.ActorId).Distinct().ToList();

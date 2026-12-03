@@ -4,14 +4,32 @@
     {
       "name": "api",
       "runtimeExecutable": "dotnet",
-      "runtimeArgs": ["run", "--project", "src/SplitMate.API", "--launch-profile", "http"],
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/SplitMate.API",
+        "--launch-profile",
+        "http"
+      ],
       "port": 5271
     },
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "client", "start"],
+      "runtimeArgs": [
+        "--prefix",
+        "client",
+        "start"
+      ],
       "port": 4200
+    },
+    {
+      "name": "web-dist",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "client/scripts/serve-dist.mjs"
+      ],
+      "port": 8100
     }
   ]
 }

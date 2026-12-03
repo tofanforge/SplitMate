@@ -212,6 +212,13 @@ public sealed class ExpensesController(IExpenseService expenses) : ControllerBas
     [HttpPost("/api/payments")]
     public Task<ExpenseDto> CreatePayment(PaymentRequest request, CancellationToken ct) => expenses.CreatePaymentAsync(request, ct);
 
+    [HttpPut("/api/payments/{paymentId:guid}")]
+    public Task<ExpenseDto> UpdatePayment(Guid paymentId, PaymentRequest request, CancellationToken ct) =>
+        expenses.UpdatePaymentAsync(paymentId, request, ct);
+
+    [HttpGet("{expenseId:guid}/history")]
+    public Task<List<ActivityDto>> History(Guid expenseId, CancellationToken ct) => expenses.GetHistoryAsync(expenseId, ct);
+
     [HttpGet("{expenseId:guid}/comments")]
     public Task<List<CommentDto>> Comments(Guid expenseId, CancellationToken ct) => expenses.GetCommentsAsync(expenseId, ct);
 

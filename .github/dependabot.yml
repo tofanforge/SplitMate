@@ -6,6 +6,13 @@ updates:
     schedule: { interval: weekly }
     groups:
       nuget: { patterns: ['*'] }
+    ignore:
+      # Microsoft.AspNetCore.OpenApi 10.x needs Microsoft.OpenApi 2.x, and Swashbuckle 11 needs 3.x.
+      # Take these majors together with the next ASP.NET Core major instead.
+      - dependency-name: Microsoft.OpenApi
+        update-types: [version-update:semver-major]
+      - dependency-name: Swashbuckle.AspNetCore
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
     directory: /client
@@ -14,6 +21,10 @@ updates:
       angular: { patterns: ['@angular/*', '@angular-devkit/*', 'typescript'] }
       capacitor: { patterns: ['@capacitor/*'] }
       ionic: { patterns: ['@ionic/*', 'ionicons'] }
+    ignore:
+      # Each Angular release supports one TypeScript minor; it moves with `ng update`, not on its own.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major, version-update:semver-minor]
     open-pull-requests-limit: 5
 
   - package-ecosystem: npm

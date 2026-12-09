@@ -33,7 +33,7 @@
     "@capacitor/share": "^9.0.2",
     "@capacitor/splash-screen": "^9.0.2",
     "@capacitor/status-bar": "^9.0.2",
-    "@ionic/angular": "^9.0.14",
+    "@ionic/angular": "^9.0.15",
     "@microsoft/signalr": "^11.0.0",
     "ionicons": "^8.1.1",
     "rxjs": "~7.8.0",

@@ -1,3 +1,4 @@
+import { clearOfflineCache } from './offline';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -124,6 +125,7 @@ export class AuthService {
   }
 
   private clear() {
+    clearOfflineCache();
     write(ACCESS_KEY, null);
     write(ACCESS_EXP_KEY, null);
     write(REFRESH_KEY, null);

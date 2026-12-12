@@ -171,6 +171,10 @@ public sealed class GroupsController(IGroupService groups) : ControllerBase
     [HttpPost("invites/{token}/join")]
     public Task<GroupDetailDto> Join(string token, CancellationToken ct) => groups.JoinAsync(token, ct);
 
+    [HttpPost("{groupId:guid}/convert-currency")]
+    public Task<GroupDetailDto> ConvertCurrency(Guid groupId, ConvertCurrencyRequest request, CancellationToken ct) =>
+        groups.ConvertCurrencyAsync(groupId, request, ct);
+
     [HttpGet("{groupId:guid}/export")]
     public async Task<IActionResult> Export(Guid groupId, CancellationToken ct)
     {
@@ -186,8 +190,25 @@ public sealed class ExpensesController(IExpenseService expenses) : ControllerBas
 {
     [HttpGet]
     public Task<PagedResult<ExpenseDto>> List([FromQuery] Guid? groupId, [FromQuery] Guid? friendId, [FromQuery] string? search,
-        [FromQuery] bool includeDeleted = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default) =>
-        expenses.ListAsync(new ExpenseQuery(groupId, friendId, search, includeDeleted, page, pageSize), ct);
+        [FromQuery] bool includeDeleted = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 30,
+        [FromQuery] string? category = null, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
+        [FromQuery] bool? payments = null, CancellationToken ct = default) =>
+        expenses.ListAsync(new ExpenseQuery(groupId, friendId, search, includeDeleted, page, pageSize, category, from, to, payments), ct);
+
+    /// <summary>Attaches a receipt photo (multipart field "file"). The app compresses photos before sending them.</summary>
+    [HttpPost("{expenseId:guid}/attachments"), RequestSizeLimit(10 * 1024 * 1024), EnableRateLimiting("uploads")]
+    public async Task<AttachmentDto> AddAttachment(Guid expenseId, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return await expenses.AddAttachmentAsync(expenseId, stream, file.FileName, file.ContentType, file.Length, ct);
+    }
+
+    [HttpDelete("{expenseId:guid}/attachments/{attachmentId:guid}")]
+    public async Task<IActionResult> DeleteAttachment(Guid expenseId, Guid attachmentId, CancellationToken ct)
+    {
+        await expenses.DeleteAttachmentAsync(expenseId, attachmentId, ct);
+        return NoContent();
+    }
 
     [HttpGet("{expenseId:guid}")]
     public Task<ExpenseDto> Get(Guid expenseId, CancellationToken ct) => expenses.GetAsync(expenseId, ct);
@@ -276,4 +297,38 @@ public sealed class NotificationsController(INotificationSettingsService notific
 
     [HttpPost("test"), EnableRateLimiting("auth")]
     public async Task<IActionResult> SendTest(CancellationToken ct) => Ok(new { channels = await notifications.SendTestAsync(ct) });
+}
+
+[ApiController, Authorize]
+[Route("api")]
+public sealed class InsightsController(IStatsService stats, IExchangeRateService rates, IBudgetService budgets, IImageStorage images)
+    : ControllerBase
+{
+    [HttpGet("stats")]
+    public Task<List<StatsDto>> Stats([FromQuery] Guid? groupId, [FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        [FromQuery] string? convertTo, CancellationToken ct) =>
+        stats.GetAsync(new StatsQuery(groupId, from, to, convertTo), ct);
+
+    [HttpGet("rates")]
+    public Task<RatesDto> Rates([FromQuery] string @base, CancellationToken ct) => rates.GetRatesAsync(@base, ct);
+
+    /// <summary>Which optional server features are turned on, so the app can hide what isn't available.</summary>
+    [HttpGet("features")]
+    public object Features() => new { receiptPhotos = images.IsEnabled };
+
+    [HttpGet("budgets")]
+    public Task<List<BudgetDto>> Budgets(CancellationToken ct) => budgets.ListAsync(ct);
+
+    [HttpPost("budgets")]
+    public Task<BudgetDto> CreateBudget(SaveBudgetRequest request, CancellationToken ct) => budgets.SaveAsync(null, request, ct);
+
+    [HttpPut("budgets/{id:guid}")]
+    public Task<BudgetDto> UpdateBudget(Guid id, SaveBudgetRequest request, CancellationToken ct) => budgets.SaveAsync(id, request, ct);
+
+    [HttpDelete("budgets/{id:guid}")]
+    public async Task<IActionResult> DeleteBudget(Guid id, CancellationToken ct)
+    {
+        await budgets.DeleteAsync(id, ct);
+        return NoContent();
+    }
 }

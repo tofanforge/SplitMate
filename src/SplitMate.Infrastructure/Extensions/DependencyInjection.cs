@@ -70,6 +70,15 @@ public static class DependencyInjection
         services.AddScoped<IBalanceService, BalanceService>();
         services.AddScoped<IActivityService, ActivityService>();
         services.AddScoped<IRecurringExpenseProcessor, RecurringExpenseProcessor>();
+
+        // Pro features: receipt photos (Cloudinary), exchange rates, insights and budgets.
+        services.Configure<CloudinaryOptions>(configuration.GetSection(CloudinaryOptions.Section));
+        services.AddHttpClient<IImageStorage, CloudinaryImageStorage>(c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHttpClient(ExchangeRateService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<IExchangeRateService, ExchangeRateService>();
+        services.AddScoped<IStatsService, StatsService>();
+        services.AddScoped<BudgetService>();
+        services.AddScoped<IBudgetService>(sp => sp.GetRequiredService<BudgetService>());
         services.AddHostedService<RecurringExpenseWorker>();
 
         // Notifications: email, SMS and Web Push, sent in the background after each change.

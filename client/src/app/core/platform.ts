@@ -75,3 +75,29 @@ export async function initNativeShell(): Promise<void> {
     /* plugins unavailable: ignore */
   }
 }
+
+/** Opens a web page outside the app (system browser on phones, a new tab on the web). */
+export async function openExternal(url: string): Promise<void> {
+  if (isNativeApp) {
+    const { Browser } = await import('@capacitor/browser');
+    await Browser.open({ url });
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+/**
+ * Opens a payment-app link such as upi://pay. On Android the app shell hands non-web links to the system,
+ * which shows the installed UPI apps (Google Pay, PhonePe, Paytm, BHIM…).
+ */
+export function openAppLink(url: string): void {
+  window.location.href = url;
+}
+
+/** UPI deep link that opens any UPI app with the payee, amount and note filled in. */
+export function upiLink(upiId: string, name: string, amount: number, note: string): string {
+  // Spaces as %20 (not "+") and a literal "@" in the payee address: some UPI apps show "+" as is.
+  const enc = (v: string) => encodeURIComponent(v).replace(/%40/g, '@');
+  const params: [string, string][] = [['pa', upiId], ['pn', name], ['am', amount.toFixed(2)], ['cu', 'INR'], ['tn', note.slice(0, 50)]];
+  return 'upi://pay?' + params.map(([k, v]) => `${k}=${enc(v)}`).join('&');
+}

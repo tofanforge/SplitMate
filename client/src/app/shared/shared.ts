@@ -60,6 +60,8 @@ export class BalanceComponent {
           @if (!e.isPayment) { {{ payerText() }} } @else { {{ money(e.amount, e.currency) }} }
           @if (showGroup() && e.groupName) { · {{ e.groupName }} }
           @if (e.commentCount) { · <ion-icon name="chatbubble-outline"></ion-icon> {{ e.commentCount }} }
+          @if (e.attachments.length) { · <ion-icon name="image-outline" aria-label="Has receipt photo"></ion-icon> }
+          @if (e.items.length) { · {{ e.items.length }} items }
         </div>
       </div>
       <div class="expense-net">
@@ -97,6 +99,7 @@ export class ExpenseItemComponent {
     const from = e.shares.find(s => s.paidShare > 0)?.user;
     const to = e.shares.find(s => s.owedShare > 0)?.user;
     const n = (u?: { id: string; name: string }) => (u ? (u.id === this.meId() ? 'You' : u.name) : '?');
-    return `${n(from)} paid ${n(to) === 'You' ? 'you' : n(to)}`;
+    const text = `${n(from)} paid ${n(to) === 'You' ? 'you' : n(to)}`;
+    return e.description && e.description !== 'Payment' ? `${e.description}: ${text.charAt(0).toLowerCase() + text.slice(1)}` : text;
   });
 }

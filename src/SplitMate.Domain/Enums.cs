@@ -52,7 +52,9 @@ public enum ActivityType
     MemberLeft = 14,
     FriendAdded = 15,
     FriendRemoved = 16,
-    Reminder = 17
+    Reminder = 17,
+    BudgetAlert = 18,
+    CurrencyConverted = 19
 }
 
 /// <summary>Kinds of events people can choose to be notified about, per channel (email, push, SMS).</summary>

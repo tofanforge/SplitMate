@@ -35,8 +35,10 @@
     "@capacitor/status-bar": "^9.0.2",
     "@ionic/angular": "^9.0.14",
     "@microsoft/signalr": "^11.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "ionicons": "^8.1.1",
     "rxjs": "~7.8.0",
+    "tesseract.js": "^7.0.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {

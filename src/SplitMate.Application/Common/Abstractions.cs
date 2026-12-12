@@ -80,6 +80,7 @@ public interface IGroupService
     Task<GroupInviteInfoDto> GetInviteAsync(string token, CancellationToken ct);
     Task<GroupDetailDto> JoinAsync(string token, CancellationToken ct);
     Task<string> ExportCsvAsync(Guid groupId, CancellationToken ct);
+    Task<GroupDetailDto> ConvertCurrencyAsync(Guid groupId, ConvertCurrencyRequest request, CancellationToken ct);
 }
 
 public interface IExpenseService
@@ -96,6 +97,38 @@ public interface IExpenseService
     Task<List<CommentDto>> GetCommentsAsync(Guid expenseId, CancellationToken ct);
     Task<CommentDto> AddCommentAsync(Guid expenseId, AddCommentRequest request, CancellationToken ct);
     Task DeleteCommentAsync(Guid expenseId, Guid commentId, CancellationToken ct);
+    Task<AttachmentDto> AddAttachmentAsync(Guid expenseId, Stream content, string fileName, string contentType, long length, CancellationToken ct);
+    Task DeleteAttachmentAsync(Guid expenseId, Guid attachmentId, CancellationToken ct);
+}
+
+/// <summary>Stores receipt images. Cloudinary in production; disabled when not configured.</summary>
+public interface IImageStorage
+{
+    bool IsEnabled { get; }
+    Task<StoredImage> UploadAsync(Stream content, string fileName, string folder, CancellationToken ct);
+    Task DeleteAsync(string publicId, CancellationToken ct);
+    string Thumbnail(string url, int width);
+}
+
+public sealed record StoredImage(string Url, string PublicId, int Width, int Height, long Bytes);
+
+public interface IExchangeRateService
+{
+    /// <summary>Rates from <paramref name="baseCurrency"/>: 1 base = rate × other.</summary>
+    Task<RatesDto> GetRatesAsync(string baseCurrency, CancellationToken ct);
+    Task<decimal?> ConvertAsync(decimal amount, string from, string to, CancellationToken ct);
+}
+
+public interface IStatsService
+{
+    Task<List<StatsDto>> GetAsync(StatsQuery query, CancellationToken ct);
+}
+
+public interface IBudgetService
+{
+    Task<List<BudgetDto>> ListAsync(CancellationToken ct);
+    Task<BudgetDto> SaveAsync(Guid? id, SaveBudgetRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid id, CancellationToken ct);
 }
 
 public interface IActivityService

@@ -3,8 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from './config';
 import {
-  Activity, AddPerson, NotificationCategory, NotificationSettings, Comment, Dashboard, Expense, FriendDetail, FriendSummary, GroupDetail, GroupInviteInfo,
-  GroupSummary, GroupType, Me, Paged, PaymentRequest, SaveExpense, User,
+  Activity, AddPerson, Attachment, Budget, NotificationCategory, NotificationSettings, Comment, Dashboard, Expense, ExpenseSearch,
+  FriendDetail, FriendSummary, GroupDetail, GroupInviteInfo, GroupSummary, GroupType, Me, Paged, PaymentRequest, Rates, SaveExpense,
+  ServerFeatures, SplitInput, SplitType, Stats, User,
 } from './models';
 
 /** Thin typed wrapper over the SplitMate REST API. All methods return promises. */
@@ -25,7 +26,9 @@ export class ApiService {
   // Auth / account
   forgotPassword(email: string) { return this.post<void>('/api/auth/forgot-password', { email }); }
   resetPassword(email: string, token: string, newPassword: string) { return this.post<void>('/api/auth/reset-password', { email, token, newPassword }); }
-  updateProfile(name: string, defaultCurrency: string) { return this.put<Me>('/api/auth/me', { name, defaultCurrency }); }
+  updateProfile(name: string, defaultCurrency: string, upiId?: string | null) {
+    return this.put<Me>('/api/auth/me', { name, defaultCurrency, upiId: upiId ?? null });
+  }
   changePassword(currentPassword: string | null, newPassword: string) { return this.post<void>('/api/auth/me/password', { currentPassword, newPassword }); }
 
   // Dashboard & activity
@@ -48,7 +51,10 @@ export class ApiService {
   createGroup(body: { name: string; type: GroupType; defaultCurrency: string; simplifyDebts: boolean; members: AddPerson[] }) {
     return this.post<GroupDetail>('/api/groups', body);
   }
-  updateGroup(id: string, body: { name: string; type: GroupType; defaultCurrency: string; simplifyDebts: boolean }) {
+  updateGroup(id: string, body: {
+    name: string; type: GroupType; defaultCurrency: string; simplifyDebts: boolean;
+    defaultSplitType?: SplitType; defaultSplit?: SplitInput[];
+  }) {
     return this.put<GroupDetail>(`/api/groups/${id}`, body);
   }
   deleteGroup(id: string) { return this.delete(`/api/groups/${id}`); }
@@ -58,10 +64,11 @@ export class ApiService {
   regenerateInvite(id: string) { return this.post<{ inviteToken: string }>(`/api/groups/${id}/invite/regenerate`); }
   invite(token: string) { return this.get<GroupInviteInfo>(`/api/groups/invites/${token}`); }
   joinGroup(token: string) { return this.post<GroupDetail>(`/api/groups/invites/${token}/join`); }
+  convertGroupCurrency(id: string, toCurrency: string) { return this.post<GroupDetail>(`/api/groups/${id}/convert-currency`, { toCurrency }); }
   exportGroup(id: string) { return firstValueFrom(this.http.get(`${API_URL}/api/groups/${id}/export`, { responseType: 'blob' })); }
 
   // Expenses & payments
-  expenses(q: { groupId?: string; friendId?: string; search?: string; page?: number; includeDeleted?: boolean }) {
+  expenses(q: ExpenseSearch) {
     return this.get<Paged<Expense>>('/api/expenses', { ...q, pageSize: 30 });
   }
   expense(id: string) { return this.get<Expense>(`/api/expenses/${id}`); }
@@ -75,6 +82,24 @@ export class ApiService {
   comments(id: string) { return this.get<Comment[]>(`/api/expenses/${id}/comments`); }
   addComment(id: string, content: string) { return this.post<Comment>(`/api/expenses/${id}/comments`, { content }); }
   deleteComment(id: string, commentId: string) { return this.delete(`/api/expenses/${id}/comments/${commentId}`); }
+  addAttachment(id: string, file: Blob, fileName: string) {
+    const form = new FormData();
+    form.append('file', file, fileName);
+    return this.post<Attachment>(`/api/expenses/${id}/attachments`, form);
+  }
+  deleteAttachment(id: string, attachmentId: string) { return this.delete(`/api/expenses/${id}/attachments/${attachmentId}`); }
+
+  // Insights, currencies & budgets
+  stats(q: { groupId?: string | null; from?: string | null; to?: string | null; convertTo?: string | null }) {
+    return this.get<Stats[]>('/api/stats', q);
+  }
+  rates(base: string) { return this.get<Rates>('/api/rates', { base }); }
+  features() { return this.get<ServerFeatures>('/api/features'); }
+  budgets() { return this.get<Budget[]>('/api/budgets'); }
+  saveBudget(body: { category: string; currency: string; amount: number }, id?: string) {
+    return id ? this.put<Budget>(`/api/budgets/${id}`, body) : this.post<Budget>('/api/budgets', body);
+  }
+  deleteBudget(id: string) { return this.delete(`/api/budgets/${id}`); }
 
   // Notifications
   notificationSettings() { return this.get<NotificationSettings>('/api/me/notifications'); }

@@ -10,11 +10,12 @@ import {
 } from '@ionic/angular';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { CURRENCIES, groupIcon, money, timeAgo } from '../core/format';
-import { Activity, Dashboard, FriendSummary, GroupSummary } from '../core/models';
+import { CURRENCIES, groupIcon, money, moneyList, timeAgo } from '../core/format';
+import { Activity, CurrencyAmount, Dashboard, FriendSummary, GroupSummary, Rates } from '../core/models';
 import { PushService } from '../core/push.service';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
+import { ThemeMode, getTheme, setTheme } from '../core/theme';
 import { AvatarComponent, BalanceComponent } from '../shared/shared';
 
 /** Calls `load` now, whenever real-time changes arrive, and returns a loading flag. */
@@ -58,23 +59,71 @@ const LIST_IMPORTS = [
 
 @Component({
   selector: 'sm-dashboard-header',
-  imports: [BalanceComponent],
+  imports: [BalanceComponent, RouterLink, IonIcon],
   template: `
     @if (data(); as d) {
-      <div class="summary-card">
-        <div class="summary-total">
-          @if (d.totalBalance.length === 0) { <span>You are all settled up</span> }
-          @else {
-            <span>Overall, </span><sm-balance [items]="d.totalBalance" />
+      <div class="hero-card">
+        <div class="hero-main">
+          <span class="hero-label">{{ d.totalBalance.length === 0 ? 'All settled up' : 'Overall balance' }}</span>
+          @if (converted(); as c) {
+            <b class="hero-amount" [class.pos]="c.amount > 0" [class.neg]="c.amount < 0">
+              {{ c.amount > 0 ? '+' : c.amount < 0 ? '−' : '' }}{{ money(c.amount, c.currency) }}</b>
+          }
+          @if (d.totalBalance.length > 1 || (d.totalBalance.length === 1 && d.totalBalance[0].currency !== myCurrency)) {
+            <span class="hero-sub"><sm-balance [items]="d.totalBalance" /></span>
           }
         </div>
+        <div class="hero-split">
+          <div><span>you owe</span><b class="neg">{{ convertedList(d.youOwe) }}</b></div>
+          <div><span>you are owed</span><b class="pos">{{ convertedList(d.youAreOwed) }}</b></div>
+        </div>
+        <a class="hero-link" routerLink="/insights"><ion-icon name="bar-chart-outline"></ion-icon> Spending insights & budgets</a>
       </div>
     }`,
 })
 export class DashboardHeaderComponent {
   private api = inject(ApiService);
+  private auth = inject(AuthService);
+  myCurrency = this.auth.user()?.defaultCurrency ?? 'USD';
   data = signal<Dashboard | null>(null);
-  constructor() { liveLoad(async () => this.data.set(await this.api.dashboard())); }
+  rates = signal<Rates | null>(null);
+  money = money;
+
+  /** Everything in the user's own currency at today's rates (balances themselves stay in their currencies). */
+  private toMine(items: CurrencyAmount[]): number | null {
+    const r = this.rates();
+    let total = 0;
+    for (const i of items) {
+      if (i.currency === this.myCurrency) { total += i.amount; continue; }
+      const rate = r?.rates[i.currency];
+      if (!rate) return null;
+      total += i.amount / rate;
+    }
+    return total;
+  }
+
+  converted = computed(() => {
+    const d = this.data();
+    if (!d) return null;
+    const amount = this.toMine(d.totalBalance);
+    return amount === null ? null : { amount, currency: this.myCurrency };
+  });
+
+  convertedList(items: CurrencyAmount[]) {
+    const v = this.toMine(items);
+    return v === null ? moneyList(items) : money(v, this.myCurrency);
+  }
+
+  constructor() {
+    liveLoad(async () => {
+      const d = await this.api.dashboard();
+      this.data.set(d);
+      const all = [...d.totalBalance, ...d.youOwe, ...d.youAreOwed];
+      if (!this.rates() && all.some(i => i.currency !== this.myCurrency)) {
+        this.rates.set(await this.api.rates(this.myCurrency).catch(() => null));
+      }
+    });
+  }
 }
 
 @Component({
@@ -84,7 +133,10 @@ export class DashboardHeaderComponent {
     <ion-header>
       <ion-toolbar color="primary">
         <ion-title>Groups</ion-title>
-        <ion-buttons slot="end"><ion-button routerLink="/groups/new"><ion-icon slot="start" name="add"></ion-icon>Create group</ion-button></ion-buttons>
+        <ion-buttons slot="end">
+          <ion-button routerLink="/search" aria-label="Search expenses"><ion-icon slot="icon-only" name="search-outline"></ion-icon></ion-button>
+          <ion-button routerLink="/groups/new"><ion-icon slot="start" name="add"></ion-icon>Create group</ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -145,7 +197,7 @@ export class GroupsPage {
     <ion-header>
       <ion-toolbar color="primary">
         <ion-title>Friends</ion-title>
-        <ion-buttons slot="end"><ion-button (click)="add()"><ion-icon slot="start" name="person-add-outline"></ion-icon>Add friend</ion-button></ion-buttons>
+        <ion-buttons slot="end"><ion-button routerLink="/search" aria-label="Search expenses"><ion-icon slot="icon-only" name="search-outline"></ion-icon></ion-button><ion-button (click)="add()"><ion-icon slot="start" name="person-add-outline"></ion-icon>Add friend</ion-button></ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -326,6 +378,21 @@ export class ActivityPage {
           <ion-item button (click)="changePassword(u.hasPassword)" detail="true">
             <ion-icon slot="start" name="lock-closed-outline"></ion-icon><ion-label>{{ u.hasPassword ? 'Change password' : 'Set a password' }}</ion-label>
           </ion-item>
+          <ion-item button (click)="editUpi()" detail="true">
+            <ion-icon slot="start" name="qr-code-outline"></ion-icon><ion-label>UPI ID<p class="small muted">So friends can pay you in one tap</p></ion-label>
+            <ion-note slot="end">{{ u.upiId || 'Add' }}</ion-note>
+          </ion-item>
+          <ion-item>
+            <ion-icon slot="start" name="contrast-outline"></ion-icon>
+            <ion-select label="Appearance" [ngModel]="theme()" (ngModelChange)="changeTheme($event)" interface="popover">
+              <ion-select-option value="system">Same as device</ion-select-option>
+              <ion-select-option value="light">Light</ion-select-option>
+              <ion-select-option value="dark">Dark</ion-select-option>
+            </ion-select>
+          </ion-item>
+          <ion-item button routerLink="/insights" detail="true">
+            <ion-icon slot="start" name="bar-chart-outline"></ion-icon><ion-label>Insights & budgets</ion-label>
+          </ion-item>
           <ion-item button routerLink="/settings/notifications" detail="true">
             <ion-icon slot="start" name="notifications-outline"></ion-icon><ion-label>Notifications</ion-label>
             <ion-note slot="end">Push, email, SMS</ion-note>
@@ -345,6 +412,28 @@ export class AccountPage {
   private alertCtrl = inject(AlertController);
   private push = inject(PushService);
   currencies = CURRENCIES;
+  theme = signal<ThemeMode>(getTheme());
+  changeTheme(mode: ThemeMode) { this.theme.set(mode); setTheme(mode); }
+
+  async editUpi() {
+    const u = this.auth.user()!;
+    const alert = await this.alertCtrl.create({
+      header: 'Your UPI ID',
+      message: 'Friends who owe you in INR can pay you straight from SplitMate with any UPI app. Leave empty to remove it.',
+      inputs: [{ name: 'upi', value: u.upiId ?? '', placeholder: 'name@okbank' }],
+      buttons: [{ text: 'Cancel', role: 'cancel' }, { text: 'Save', role: 'confirm' }],
+    });
+    await alert.present();
+    const { role, data } = await alert.onDidDismiss<{ values: { upi: string } }>();
+    if (role !== 'confirm') return;
+    try {
+      this.auth.setUser(await this.api.updateProfile(u.name, u.defaultCurrency, (data?.values.upi ?? '').trim()));
+      await this.ui.toast('Saved', 'success');
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
   since = (d: string) => new Date(d).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
   async editName() {
@@ -368,7 +457,7 @@ export class AccountPage {
 
   private async save(name: string, currency: string) {
     try {
-      this.auth.setUser(await this.api.updateProfile(name, currency));
+      this.auth.setUser(await this.api.updateProfile(name, currency, this.auth.user()?.upiId ?? null));
       await this.ui.toast('Saved', 'success');
     } catch (e) {
       await this.ui.error(e);

@@ -16,7 +16,7 @@ namespace SplitMate.Infrastructure.Services;
 internal static class Mapping
 {
     public static UserDto ToDto(this ApplicationUser user) =>
-        new(user.Id, user.DisplayName, user.Email ?? string.Empty, user.IsPlaceholder);
+        new(user.Id, user.DisplayName, user.Email ?? string.Empty, user.IsPlaceholder, user.UpiId);
 
     public static readonly UserDto UnknownUser = new(Guid.Empty, "Unknown user", string.Empty, false);
 

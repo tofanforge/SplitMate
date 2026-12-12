@@ -35,6 +35,10 @@ services:
         sync: false
       - key: Email__FromEmail
         sync: false
+      # Optional: receipt photos on Cloudinary (free tier). Dashboard > Settings > API Keys:
+      # paste the "API environment variable" (cloudinary://key:secret@cloud) as Cloudinary__Url.
+      - key: Cloudinary__Url
+        sync: false
       # Optional: Google sign-in (OAuth client ID from Google Cloud console, free).
       - key: GoogleAuth__ClientId
         sync: false

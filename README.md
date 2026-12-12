@@ -19,7 +19,12 @@ A Splitwise-style app for sharing expenses with friends and groups, with live up
 | Activity | Feed of everything that affects you with "you owe / you get back" impact, unread badge, toasts |
 | Real time | Every change is pushed over SignalR (WebSockets) to all affected users; open screens refresh automatically |
 | Notifications | **Push** (Web Push: arrives even when the app is closed; browsers, installed web app on Android/Windows/Mac, iPhone from iOS 16.4 when added to the Home Screen; system notifications in the desktop app), **email** and **text messages (SMS)**. Each person chooses per channel which events reach them (new expenses, edits/deletions, payments, comments, groups & friends, reminders); phone numbers are verified with a code. Money notifications only go to the people involved. Sent in the background, so the app never waits for them |
-| Money | Per-currency balances (no conversion, like Splitwise free), exact cent rounding (largest-remainder) |
+| Money | Per-currency balances, exact cent rounding (largest-remainder), **currency conversion**: see everything in your own currency at today's rates, and convert a group's balances into one currency (recorded as payments everyone can see). Rates: open.er-api.com, falling back to Frankfurter (ECB); no API key |
+| Receipts | **Scan a receipt** on the phone (on-device text recognition, free and offline): fills in the place, date, total and line items. **Itemized split**: tap who had each item; tax, tip and service charge are shared in proportion. **Receipt photos** attached to expenses (Cloudinary free tier, up to 10 per expense) |
+| Insights | Spending charts by month, category and group (your share, what you paid, total cost), for this month / 3 / 12 months / all time, per currency or converted |
+| Budgets | Monthly limits for all spending or one category, progress bars, and a notification at 80% and 100% |
+| Search | Search every expense across groups and friends by description, note, item or group name, with category, date and expense/payment filters |
+| Extras | Default split per group (e.g. 60/40), automatic category from the description or receipt, **UPI pay** on Settle up (opens any UPI app with the amount filled in, then records the payment), light/dark/system appearance, offline view of saved data |
 
 ## Project layout
 

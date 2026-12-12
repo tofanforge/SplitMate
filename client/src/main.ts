@@ -1,13 +1,28 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { addIcons } from 'ionicons';
 import {
-  add, airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, notificationsOutline, paperPlaneOutline, phonePortraitOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
+  add, barChartOutline, cameraOutline, checkmarkCircleOutline, contrastOutline, imageOutline, imagesOutline, qrCodeOutline, scanOutline, searchOutline, swapHorizontalOutline, warningOutline,
+  airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, notificationsOutline, paperPlaneOutline, phonePortraitOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
 } from 'ionicons/icons';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
+import { applyTheme } from './app/core/theme';
+
+applyTheme();
 
 // Ionic standalone components only bundle the icons that are registered here.
 addIcons({
+  'bar-chart-outline': barChartOutline,
+  'camera-outline': cameraOutline,
+  'checkmark-circle-outline': checkmarkCircleOutline,
+  'contrast-outline': contrastOutline,
+  'image-outline': imageOutline,
+  'images-outline': imagesOutline,
+  'qr-code-outline': qrCodeOutline,
+  'scan-outline': scanOutline,
+  'search-outline': searchOutline,
+  'swap-horizontal-outline': swapHorizontalOutline,
+  'warning-outline': warningOutline,
   'add': add,
   'airplane-outline': airplaneOutline,
   'alert-circle-outline': alertCircleOutline,

@@ -19,6 +19,9 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 
     public Guid? InvitedById { get; set; }
 
+    /// <summary>UPI ID (e.g. name@okbank) so friends can pay this person from any UPI app.</summary>
+    public string? UpiId { get; set; }
+
     // Notification preferences: which kinds of events reach this person on each channel.
     // The phone number for SMS uses Identity's PhoneNumber / PhoneNumberConfirmed.
     public NotificationCategory EmailNotifications { get; set; } = NotificationCategory.EmailDefault;

@@ -1,26 +1,50 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem,
   IonLabel, IonList, IonListHeader, IonNote, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText,
-  IonSpinner, IonTextarea, IonTitle, IonToolbar, NavController,
+  IonProgressBar, IonSpinner, IonTextarea, IonTitle, IonToolbar, NavController,
 } from '@ionic/angular';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CATEGORIES, CURRENCIES, REPEAT_OPTIONS, category, fromDateInput, money, round2, timeAgo, toDateInput } from '../core/format';
-import { Activity, Comment, Expense, GroupSummary, RepeatInterval, SaveExpense, SplitType, User } from '../core/models';
+import { Activity, Attachment, Comment, Expense, ExpenseItem, GroupSummary, RepeatInterval, SaveExpense, SplitType, User } from '../core/models';
+import { compressImage, guessCategory, parseReceipt, pickImage, recognize } from '../core/receipt';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
+import { openExternal } from '../core/platform';
 import { AvatarComponent } from '../shared/shared';
 import { liveLoad } from './tabs.pages';
 
-const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
+/** The server's split types, plus "Items": an itemized receipt, sent to the server as exact amounts. */
+type FormSplit = SplitType | 'Items';
+
+interface ItemRow { name: string; amount: number | null; userIds: string[]; }
+
+/** Splits `total` in proportion to `weights`, to the cent, so the parts add up exactly (largest remainder). */
+export function allocate(total: number, weights: Record<string, number>): Record<string, number> {
+  const ids = Object.keys(weights).filter(k => weights[k] > 0);
+  const sum = ids.reduce((s, k) => s + weights[k], 0);
+  const out: Record<string, number> = {};
+  if (!ids.length || sum <= 0) return out;
+  const cents = Math.round(total * 100);
+  const raw = ids.map(k => ({ k, v: (cents * weights[k]) / sum }));
+  let given = 0;
+  for (const r of raw) { out[r.k] = Math.floor(r.v); given += out[r.k]; }
+  raw.sort((a, b) => (b.v - Math.floor(b.v)) - (a.v - Math.floor(a.v)));
+  for (let i = 0; i < cents - given; i++) out[raw[i % raw.length].k] += 1;
+  for (const k of ids) out[k] = out[k] / 100;
+  return out;
+}
+
+const SPLIT_TYPES: { value: FormSplit; label: string; hint: string }[] = [
   { value: 'Equal', label: '=', hint: 'Split equally' },
   { value: 'Exact', label: '1.23', hint: 'Split by exact amounts' },
   { value: 'Percent', label: '%', hint: 'Split by percentages' },
   { value: 'Shares', label: 'Shares', hint: 'Split by shares' },
   { value: 'Adjustment', label: '+/−', hint: 'Split by adjustment' },
+  { value: 'Items', label: 'Items', hint: 'Split by item: tap who had each item; tax, tip and service are shared in proportion' },
 ];
 
 @Component({
@@ -28,13 +52,14 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
   imports: [
     FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonBackButton, IonContent, IonList, IonItem,
     IonLabel, IonListHeader, IonNote, IonInput, IonSelect, IonSelectOption, IonSegment, IonSegmentButton, IonCheckbox,
-    IonTextarea, IonSpinner, IonIcon, IonFooter, IonSkeletonText, AvatarComponent,
+    IonTextarea, IonSpinner, IonIcon, IonFooter, IonSkeletonText, IonProgressBar, AvatarComponent,
   ],
   template: `
     <ion-header>
       <ion-toolbar color="primary">
         <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/groups"></ion-back-button></ion-buttons>
         <ion-title>{{ editId ? 'Edit expense' : 'Add an expense' }}</ion-title>
+        @if (scanning()) { <ion-progress-bar [value]="scanProgress()" color="light"></ion-progress-bar> }
         <ion-buttons slot="end"><ion-button strong (click)="save()" [disabled]="busy() || loading()">Save</ion-button></ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -42,6 +67,28 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
       @if (loading()) {
         <div class="ion-padding"><ion-skeleton-text animated style="height:120px"></ion-skeleton-text></div>
       } @else {
+        <div class="scan-bar">
+          <button type="button" class="scan-btn primary" (click)="scan(true)" [disabled]="scanning()">
+            <ion-icon name="scan-outline"></ion-icon>
+            <span><b>{{ scanning() ? 'Reading receipt… ' + pct(scanProgress()) : 'Scan a receipt' }}</b><small>Fills in the total, date and items</small></span>
+          </button>
+          <button type="button" class="scan-btn" (click)="scan(false)" [disabled]="scanning()" aria-label="Scan a receipt from your photos">
+            <ion-icon name="images-outline"></ion-icon>
+          </button>
+          @if (photosEnabled()) {
+            <button type="button" class="scan-btn" (click)="attachPhoto()" [disabled]="scanning()" aria-label="Attach a photo">
+              <ion-icon name="camera-outline"></ion-icon>
+            </button>
+          }
+        </div>
+        @if (pending().length) {
+          <div class="thumb-row">
+            @for (p of pending(); track p.url) {
+              <div class="thumb"><img [src]="p.url" alt="Receipt photo to attach"><button type="button" (click)="removePending(p.url)" aria-label="Remove photo">×</button></div>
+            }
+            <span class="muted small">Attached when you save</span>
+          </div>
+        }
         <ion-list lines="full">
           <ion-item>
             <ion-select label="Group" [ngModel]="groupId()" (ngModelChange)="setGroup($event)" interface="popover">
@@ -78,7 +125,7 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
 
           <ion-item>
             <ion-icon slot="start" [name]="cat().icon" [style.color]="cat().color"></ion-icon>
-            <ion-input label="Description" labelPlacement="stacked" [(ngModel)]="description" maxlength="200" placeholder="Enter a description"></ion-input>
+            <ion-input label="Description" labelPlacement="stacked" [(ngModel)]="description" (ionBlur)="autoCategory()" maxlength="200" placeholder="Enter a description"></ion-input>
           </ion-item>
           <ion-item>
             <ion-select slot="start" [(ngModel)]="currency" interface="popover" aria-label="Currency" class="currency-select">
@@ -113,11 +160,40 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
 
         <ion-list lines="full">
           <ion-list-header>Split</ion-list-header>
-          <ion-segment [value]="splitType" (ionChange)="splitType = $any($event.detail.value)">
+          <ion-segment [value]="splitType" (ionChange)="setSplitType($any($event.detail.value))" scrollable>
             @for (t of splitTypes; track t.value) { <ion-segment-button [value]="t.value" [title]="t.hint"><ion-label>{{ t.label }}</ion-label></ion-segment-button> }
           </ion-segment>
           <p class="small muted ion-padding-horizontal">{{ hint() }}</p>
-          @for (p of people(); track p.id) {
+          @if (splitType === 'Items') {
+            @for (it of items; track $index; let i = $index) {
+              <div class="item-row">
+                <div class="item-line">
+                  <ion-input class="item-name" [(ngModel)]="it.name" placeholder="Item" maxlength="100" aria-label="Item name"></ion-input>
+                  <ion-input class="num-input" type="number" inputmode="decimal" step="0.01" placeholder="0.00"
+                    [ngModel]="it.amount" (ngModelChange)="it.amount = num($event)" aria-label="Item price"></ion-input>
+                  <ion-button fill="clear" color="medium" size="small" (click)="removeItem(i)" aria-label="Remove item"><ion-icon slot="icon-only" name="close"></ion-icon></ion-button>
+                </div>
+                <div class="chip-row tight">
+                  @for (p of people(); track p.id) {
+                    <button type="button" class="type-chip small-chip" [class.active]="it.userIds.includes(p.id)" (click)="toggleItemPerson(it, p.id)">
+                      {{ p.id === me().id ? 'You' : p.name }}
+                    </button>
+                  }
+                  <button type="button" class="type-chip small-chip ghost" (click)="it.userIds = everyoneIds()">All</button>
+                </div>
+              </div>
+            }
+            <ion-item button detail="false" (click)="addItem()"><ion-icon slot="start" name="add" color="primary"></ion-icon><ion-label color="primary">Add an item</ion-label></ion-item>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap small">
+                <p>Items {{ money(itemsSum(), currency) }} · {{ extraLabel() }} {{ money(extra(), currency) }}</p>
+                @for (p of people(); track p.id) {
+                  @if (itemOwed()[p.id]) { <p><b>{{ p.id === me().id ? 'You' : p.name }}</b> {{ money(itemOwed()[p.id], currency) }}</p> }
+                }
+              </ion-label>
+            </ion-item>
+          }
+          @for (p of splitType === 'Items' ? [] : people(); track p.id) {
             <ion-item>
               <sm-avatar slot="start" [name]="p.name" [id]="p.id" [size]="28" />
               @if (splitType === 'Equal') {
@@ -143,7 +219,7 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
         <ion-list lines="full">
           <ion-list-header>Details</ion-list-header>
           <ion-item>
-            <ion-select label="Category" [(ngModel)]="categoryKey" interface="action-sheet">
+            <ion-select label="Category" [(ngModel)]="categoryKey" (ionChange)="categoryTouched = true" interface="action-sheet">
               @for (c of categories; track c.key) { <ion-select-option [value]="c.key">{{ c.group === 'Uncategorized' ? c.label : c.group + ' · ' + c.label }}</ion-select-option> }
             </ion-select>
           </ion-item>
@@ -165,7 +241,7 @@ const SPLIT_TYPES: { value: SplitType; label: string; hint: string }[] = [
       </ion-toolbar>
     </ion-footer>`,
 })
-export class ExpenseFormPage {
+export class ExpenseFormPage implements OnDestroy {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);
@@ -199,9 +275,18 @@ export class ExpenseFormPage {
   notes = '';
   payerMode = this.auth.user()?.id ?? '';
   paid: Record<string, number> = {};
-  splitType: SplitType = 'Equal';
+  splitType: FormSplit = 'Equal';
   included: Record<string, boolean> = {};
   values: Record<string, number> = {};
+  items: ItemRow[] = [];
+  categoryTouched = false;
+
+  scanning = signal(false);
+  scanProgress = signal(0);
+  photosEnabled = signal(false);
+  /** Photos chosen before saving; uploaded once the expense exists. */
+  pending = signal<{ url: string; blob: Blob }[]>([]);
+  pct = (p: number) => `${Math.round(p * 100)}%`;
 
   me = computed<User>(() => {
     const u = this.auth.user()!;
@@ -210,7 +295,14 @@ export class ExpenseFormPage {
   friendChoices = computed(() => this.friends().filter(f => !this.people().some(p => p.id === f.id)));
   cat = () => category(this.categoryKey);
 
-  constructor() { void this.init(); }
+  constructor() {
+    void this.init();
+    this.api.features().then(f => this.photosEnabled.set(f.receiptPhotos)).catch(() => {});
+  }
+
+  ngOnDestroy() {
+    for (const p of this.pending()) URL.revokeObjectURL(p.url);
+  }
 
   private async init() {
     try {
@@ -255,6 +347,11 @@ export class ExpenseFormPage {
     this.repeat = e.repeat;
     this.notes = e.notes ?? '';
     this.splitType = e.splitType;
+    this.categoryTouched = true;
+    if (e.items?.length) {
+      this.splitType = 'Items';
+      this.items = e.items.map(i => ({ name: i.name, amount: i.amount, userIds: [...i.userIds] }));
+    }
 
     const payers = e.shares.filter(s => s.paidShare > 0);
     this.payerMode = payers.length === 1 ? payers[0].user.id : 'multiple';
@@ -272,6 +369,12 @@ export class ExpenseFormPage {
         const g = await this.api.group(id);
         this.currency = g.defaultCurrency;
         this.people.set(g.members.filter(m => m.isActive).map(m => m.user));
+        // Apply the group's default split (e.g. 60/40) to new expenses, unless the user split by items.
+        if (!this.editId && this.splitType !== 'Items') {
+          this.splitType = g.defaultSplitType;
+          this.values = {};
+          for (const v of g.defaultSplit) this.values[v.userId] = v.value;
+        }
       } catch (e) {
         await this.ui.error(e);
       }
@@ -328,6 +431,96 @@ export class ExpenseFormPage {
     for (const p of this.people()) this.included[p.id] = true;
   }
 
+  // ----- receipts -----
+
+  async scan(camera: boolean) {
+    const file = await pickImage(camera);
+    if (!file) return;
+    this.scanning.set(true);
+    this.scanProgress.set(0);
+    try {
+      const photo = await compressImage(file);
+      if (this.photosEnabled()) this.addPending(photo);
+      const receipt = parseReceipt(await recognize(file, p => this.scanProgress.set(p)));
+      const found: string[] = [];
+      if (receipt.total) { this.amount = receipt.total; found.push('total'); }
+      if (receipt.merchant && !this.description.trim()) { this.description = receipt.merchant; found.push('place'); }
+      if (receipt.date) { this.date = receipt.date; found.push('date'); }
+      this.autoCategory(receipt.merchant + ' ' + receipt.items.map(i => i.name).join(' '));
+      if (receipt.items.length >= 2 && this.people().length > 1) {
+        this.items = receipt.items.map(i => ({ name: i.name, amount: i.amount, userIds: this.everyoneIds() }));
+        this.splitType = 'Items';
+        found.push(`${receipt.items.length} items`);
+      }
+      await this.ui.toast(found.length
+        ? `Found ${found.join(', ')}. Check the numbers before saving.`
+        : "Couldn't read this receipt. Try a sharper, well-lit photo, or enter it by hand.", found.length ? 'success' : 'danger');
+    } catch (e) {
+      console.error(e);
+      await this.ui.toast("Couldn't scan that photo. You can still enter the expense by hand.", 'danger');
+    } finally {
+      this.scanning.set(false);
+    }
+  }
+
+  async attachPhoto() {
+    const file = await pickImage(true);
+    if (file) this.addPending(await compressImage(file));
+  }
+
+  private addPending(blob: Blob) {
+    this.pending.update(list => [...list, { url: URL.createObjectURL(blob), blob }].slice(0, 10));
+  }
+
+  removePending(url: string) {
+    URL.revokeObjectURL(url);
+    this.pending.update(list => list.filter(p => p.url !== url));
+  }
+
+  autoCategory(text = this.description) {
+    if (this.categoryTouched || this.categoryKey !== 'general') return;
+    const guess = guessCategory(text ?? '');
+    if (guess) this.categoryKey = guess;
+  }
+
+  // ----- itemized split -----
+
+  everyoneIds() { return this.people().map(p => p.id); }
+
+  setSplitType(t: FormSplit) {
+    this.splitType = t;
+    if (t === 'Items' && this.items.length === 0) this.addItem();
+  }
+
+  addItem() { this.items.push({ name: '', amount: null, userIds: this.everyoneIds() }); }
+  removeItem(i: number) { this.items.splice(i, 1); }
+  toggleItemPerson(it: ItemRow, id: string) {
+    it.userIds = it.userIds.includes(id) ? it.userIds.filter(x => x !== id) : [...it.userIds, id];
+  }
+
+  itemsSum() { return round2(this.items.reduce((s, i) => s + (i.amount || 0), 0)); }
+  extra() { return round2(this.total() - this.itemsSum()); }
+  extraLabel() { return this.extra() < 0 ? 'discount' : 'tax, tip & other'; }
+
+  /** Each person's share: their items, plus tax/tip/discount in proportion to what they had. */
+  itemOwed(): Record<string, number> {
+    const base: Record<string, number> = {};
+    for (const it of this.items) {
+      const people = it.userIds.filter(id => this.people().some(p => p.id === id));
+      if (!people.length || !it.amount) continue;
+      for (const id of people) base[id] = (base[id] ?? 0) + it.amount / people.length;
+    }
+    return allocate(this.total(), base);
+  }
+
+  private itemsOk(): string | null {
+    if (!this.items.length) return 'Add at least one item';
+    if (this.items.some(i => (i.amount || 0) !== 0 && !i.userIds.length)) return 'Choose who shares each item';
+    if (this.itemsSum() <= 0) return 'Enter the item prices';
+    if (this.itemsSum() > this.total() * 1.5) return 'The items add up to much more than the total';
+    return null;
+  }
+
   num(v: unknown): number {
     const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
     return Number.isFinite(n) ? n : 0;
@@ -343,7 +536,7 @@ export class ExpenseFormPage {
   private sumValues() { return round2(this.people().reduce((s, p) => s + (this.values[p.id] || 0), 0)); }
 
   unit() {
-    return { Equal: '', Exact: this.currency, Percent: '%', Shares: 'share(s)', Adjustment: this.currency }[this.splitType];
+    return { Equal: '', Exact: this.currency, Percent: '%', Shares: 'share(s)', Adjustment: this.currency, Items: '' }[this.splitType];
   }
 
   hint() { return SPLIT_TYPES.find(t => t.value === this.splitType)!.hint; }
@@ -366,6 +559,7 @@ export class ExpenseFormPage {
       case 'Percent': return Math.abs(this.sumValues() - 100) <= 0.01;
       case 'Shares': return this.sumValues() > 0;
       case 'Adjustment': return this.sumValues() <= this.total() && this.people().every(p => this.preview(p.id) >= 0);
+      case 'Items': return this.itemsOk() === null;
     }
   }
 
@@ -386,6 +580,7 @@ export class ExpenseFormPage {
       }
       case 'Shares': return `${this.sumValues()} total shares`;
       case 'Adjustment': return this.splitOk() ? 'Remaining amount is split equally after adjustments' : 'Adjustments are too large';
+      case 'Items': return this.itemsOk() ?? `${this.items.length} item${this.items.length === 1 ? '' : 's'} · adds up to ${money(this.total(), this.currency)}`;
     }
   }
 
@@ -398,6 +593,7 @@ export class ExpenseFormPage {
     if (!this.splitOk()) { await this.ui.toast(this.splitStatus(), 'danger'); return; }
 
     const ids = this.people().map(p => p.id);
+    const owedByItem = this.splitType === 'Items' ? this.itemOwed() : {};
     const body: SaveExpense = {
       groupId: this.groupId(),
       description,
@@ -405,22 +601,38 @@ export class ExpenseFormPage {
       currency: this.currency,
       category: this.categoryKey,
       date: fromDateInput(this.date),
-      splitType: this.splitType,
+      splitType: this.splitType === 'Items' ? 'Exact' : this.splitType,
       payers: this.payerMode === 'multiple'
         ? ids.filter(id => (this.paid[id] || 0) > 0).map(id => ({ userId: id, value: this.paid[id] }))
         : [{ userId: this.payerMode, value: this.total() }],
-      splits: this.splitType === 'Equal'
+      splits: this.splitType === 'Items'
+        ? Object.entries(owedByItem).filter(([, v]) => v > 0).map(([userId, value]) => ({ userId, value }))
+        : this.splitType === 'Equal'
         ? this.includedIds().map(id => ({ userId: id, value: 0 }))
         : this.splitType === 'Adjustment'
           ? ids.map(id => ({ userId: id, value: this.values[id] || 0 }))
           : ids.filter(id => (this.values[id] || 0) > 0).map(id => ({ userId: id, value: this.values[id] })),
       notes: this.notes.trim() || null,
       repeat: this.repeat,
+      items: this.splitType === 'Items'
+        ? this.items.filter(i => i.name.trim() || i.amount).map<ExpenseItem>(i => ({ name: i.name.trim() || 'Item', amount: i.amount || 0, userIds: i.userIds }))
+        : null,
     };
 
     this.busy.set(true);
     try {
       const saved = this.editId ? await this.api.updateExpense(this.editId, body) : await this.api.createExpense(body);
+      const photos = this.pending();
+      let uploaded = 0;
+      for (const [i, p] of photos.entries()) {
+        try {
+          await this.api.addAttachment(saved.id, p.blob, `receipt-${i + 1}.jpg`);
+          uploaded++;
+        } catch (e) {
+          await this.ui.error(e);
+        }
+      }
+      if (uploaded) this.pending.set([]);
       this.realtime.notifyLocalChange();
       await this.ui.toast(this.editId ? 'Expense updated' : 'Expense added', 'success');
       const back = this.editId ? `/expenses/${saved.id}`
@@ -439,7 +651,7 @@ export class ExpenseFormPage {
   selector: 'sm-expense-detail',
   imports: [
     FormsModule, RouterLink, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonBackButton, IonContent, IonList,
-    IonItem, IonLabel, IonListHeader, IonIcon, IonTextarea, IonFooter, IonSkeletonText, AvatarComponent,
+    IonItem, IonLabel, IonListHeader, IonIcon, IonTextarea, IonFooter, IonSkeletonText, IonNote, IonSpinner, AvatarComponent,
   ],
   template: `
     <ion-header>
@@ -487,6 +699,41 @@ export class ExpenseFormPage {
             </ion-item>
           }
         </ion-list>
+        @if (x.items.length) {
+          <ion-list lines="none" class="items-list">
+            <ion-list-header>Items</ion-list-header>
+            @for (it of x.items; track $index) {
+              <ion-item>
+                <ion-label class="ion-text-wrap">
+                  {{ it.name }}
+                  <p class="muted small">{{ itemPeople(x, it.userIds) }}</p>
+                </ion-label>
+                <ion-note slot="end">{{ money(it.amount, x.currency) }}</ion-note>
+              </ion-item>
+            }
+            @if (itemsExtra(x); as extra) {
+              <ion-item><ion-label class="muted">{{ extra > 0 ? 'Tax, tip & other' : 'Discount' }}</ion-label><ion-note slot="end">{{ extra < 0 ? '−' : '' }}{{ money(extra, x.currency) }}</ion-note></ion-item>
+            }
+          </ion-list>
+        }
+        @if (x.attachments.length || (photosEnabled() && !x.isDeleted)) {
+          <div class="receipts">
+            <b>Receipts</b>
+            <div class="thumb-row">
+              @for (a of x.attachments; track a.id) {
+                <div class="thumb big">
+                  <img [src]="a.thumbnailUrl" (click)="openPhoto(a)" [alt]="'Receipt added by ' + name(a.uploadedBy)" loading="lazy">
+                  @if (!x.isDeleted) { <button type="button" (click)="removePhoto(a)" aria-label="Delete photo">×</button> }
+                </div>
+              }
+              @if (photosEnabled() && !x.isDeleted && x.attachments.length < 10) {
+                <button type="button" class="thumb add" (click)="addPhoto()" [disabled]="uploading()" aria-label="Add a receipt photo">
+                  @if (uploading()) { <ion-spinner name="crescent"></ion-spinner> } @else { <ion-icon name="camera-outline"></ion-icon> }
+                </button>
+              }
+            </div>
+          </div>
+        }
         @if (x.notes) { <div class="notes"><b>Notes</b><p>{{ x.notes }}</p></div> }
         @if (!x.isDeleted) {
           <div class="ion-padding-horizontal">
@@ -559,6 +806,47 @@ export class ExpenseDetailPage {
   dateText = (d: string) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   name = (u: User) => (u.id === this.me() ? 'You' : u.name);
   editLink = (x: Expense) => (x.isPayment ? ['/payments', x.id, 'edit'] : ['/expenses', x.id, 'edit']);
+  photosEnabled = signal(false);
+  uploading = signal(false);
+
+  constructor() {
+    this.api.features().then(f => this.photosEnabled.set(f.receiptPhotos)).catch(() => {});
+  }
+
+  itemPeople(x: Expense, ids: string[]) {
+    if (!ids.length) return 'nobody';
+    if (ids.length === x.shares.filter(s => s.owedShare > 0).length && ids.length > 2) return 'everyone';
+    return ids.map(id => { const s = x.shares.find(s => s.user.id === id); return s ? this.name(s.user) : '?'; }).join(', ');
+  }
+
+  itemsExtra(x: Expense) { return round2(x.amount - x.items.reduce((s, i) => s + i.amount, 0)); }
+
+  openPhoto(a: Attachment) { void openExternal(a.url); }
+
+  async addPhoto() {
+    const file = await pickImage(true);
+    if (!file) return;
+    this.uploading.set(true);
+    try {
+      await this.api.addAttachment(this.id, await compressImage(file), 'receipt.jpg');
+      await this.live.reload();
+      this.realtime.notifyLocalChange();
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  async removePhoto(a: Attachment) {
+    if (!(await this.ui.confirm('Delete photo', 'Remove this receipt photo for everyone?', 'Delete', true))) return;
+    try {
+      await this.api.deleteAttachment(this.id, a.id);
+      await this.live.reload();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
 
   live = liveLoad(async () => {
     try {

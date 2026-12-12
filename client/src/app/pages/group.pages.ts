@@ -10,7 +10,7 @@ import {
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CURRENCIES, GROUP_TYPES, groupIcon, money, monthKey } from '../core/format';
-import { AddPerson, Expense, GroupDetail, GroupInviteInfo, GroupType } from '../core/models';
+import { AddPerson, Expense, GroupDetail, GroupInviteInfo, GroupType, SplitType } from '../core/models';
 import { saveTextFile, shareLink, webLink } from '../core/platform';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
@@ -69,6 +69,11 @@ const PAGE_IMPORTS = [
           <ion-button size="small" color="secondary" [routerLink]="['/settle']" [queryParams]="{ groupId: g.id }">Settle up</ion-button>
           <ion-button size="small" fill="outline" (click)="tab.set('balances')">Balances</ion-button>
           <ion-button size="small" fill="outline" (click)="tab.set('totals')">Totals</ion-button>
+          <ion-button size="small" fill="outline" [routerLink]="['/insights']" [queryParams]="{ groupId: g.id }">
+            <ion-icon slot="start" name="bar-chart-outline"></ion-icon>Charts</ion-button>
+          @if (currencies().length > 1) {
+            <ion-button size="small" fill="outline" (click)="convertCurrency()"><ion-icon slot="start" name="swap-horizontal-outline"></ion-icon>Convert</ion-button>
+          }
           <ion-button size="small" fill="outline" (click)="exportCsv()">Export</ion-button>
         </div>
 
@@ -158,6 +163,7 @@ export class GroupDetailPage {
   private auth = inject(AuthService);
   private ui = inject(UiService);
   private router = inject(Router);
+  private realtime = inject(RealtimeService);
   id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
   group = signal<GroupDetail | null>(null);
   expenses = signal<Expense[]>([]);
@@ -168,6 +174,8 @@ export class GroupDetailPage {
   me = computed(() => this.auth.user()?.id);
   months = computed(() => groupByMonth(this.expenses()));
   myDebts = computed(() => (this.group()?.debts ?? []).filter(d => d.from.id === this.me() || d.to.id === this.me()));
+  /** Currencies that balances are currently in. */
+  currencies = computed(() => [...new Set((this.group()?.debts ?? []).map(d => d.currency))]);
   money = money;
   icon = groupIcon;
   created = (d: string) => new Date(d).toLocaleDateString();
@@ -209,6 +217,22 @@ export class GroupDetailPage {
   settle(from: string, to: string, amount: number, currency: string) {
     if (from !== this.me() && to !== this.me()) return;
     void this.router.navigate(['/settle'], { queryParams: { groupId: this.id, from, to, amount, currency } });
+  }
+
+  /** Pro feature: turns every balance into one currency at today's rate (recorded as a pair of payments). */
+  async convertCurrency() {
+    const g = this.group();
+    if (!g) return;
+    const to = await this.ui.choose('Convert all balances to', 'Debts in other currencies are settled and re-added in this one at today\'s exchange rate. Everyone in the group sees the conversion.',
+      [...new Set([g.defaultCurrency, this.auth.user()?.defaultCurrency ?? g.defaultCurrency, ...this.currencies()])]);
+    if (!to) return;
+    try {
+      this.group.set(await this.api.convertGroupCurrency(this.id, to));
+      this.realtime.notifyLocalChange();
+      await this.ui.toast(`Balances converted to ${to}`, 'success');
+    } catch (e) {
+      await this.ui.error(e);
+    }
   }
 
   async exportCsv() {
@@ -329,7 +353,7 @@ export class GroupCreatePage {
 
 @Component({
   selector: 'sm-group-settings',
-  imports: [...PAGE_IMPORTS, IonInput, IonSelect, IonSelectOption, IonToggle],
+  imports: [...PAGE_IMPORTS, IonInput, IonSelect, IonSelectOption, IonToggle, IonSegment, IonSegmentButton],
   template: `
     <ion-header>
       <ion-toolbar color="primary">
@@ -356,6 +380,29 @@ export class GroupCreatePage {
             <ion-toggle [(ngModel)]="simplify" (ionChange)="dirty.set(true)">Simplify group debts<br>
               <span class="muted small">Automatically combines debts to reduce the total number of repayments</span></ion-toggle>
           </ion-item>
+
+          <ion-list-header>Default split</ion-list-header>
+          <ion-item lines="none">
+            <ion-label class="ion-text-wrap small muted">New expenses in this group start with this split. You can still change it on each expense.</ion-label>
+          </ion-item>
+          <ion-segment [value]="splitType" (ionChange)="setSplitType($any($event.detail.value))">
+            <ion-segment-button value="Equal"><ion-label>Equally</ion-label></ion-segment-button>
+            <ion-segment-button value="Percent"><ion-label>%</ion-label></ion-segment-button>
+            <ion-segment-button value="Shares"><ion-label>Shares</ion-label></ion-segment-button>
+          </ion-segment>
+          @if (splitType !== 'Equal') {
+            @for (m of activeMembers(); track m.user.id) {
+              <ion-item>
+                <sm-avatar slot="start" [name]="m.user.name" [id]="m.user.id" [size]="28" />
+                <ion-label>{{ m.user.id === me() ? 'You' : m.user.name }}</ion-label>
+                <ion-input slot="end" class="num-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"
+                  [ngModel]="splitValues[m.user.id]" (ngModelChange)="splitValues[m.user.id] = +$event || 0; dirty.set(true)"
+                  [attr.aria-label]="'Default split for ' + m.user.name"></ion-input>
+                <span slot="end" class="muted small unit">{{ splitType === 'Percent' ? '%' : 'share(s)' }}</span>
+              </ion-item>
+            }
+            <ion-item lines="none"><ion-note [color]="splitNote().ok ? 'success' : 'danger'">{{ splitNote().text }}</ion-note></ion-item>
+          }
 
           <ion-list-header>Group members</ion-list-header>
           <ion-item button (click)="addMember()" detail="false"><ion-icon slot="start" name="person-add-outline" color="primary"></ion-icon><ion-label color="primary">Add people to group</ion-label></ion-item>
@@ -397,6 +444,8 @@ export class GroupSettingsPage {
   type: GroupType = 'Other';
   currency = 'USD';
   simplify = true;
+  splitType: SplitType = 'Equal';
+  splitValues: Record<string, number> = {};
   me = computed(() => this.auth.user()?.id);
   activeMembers = computed(() => (this.group()?.members ?? []).filter(m => m.isActive));
 
@@ -416,14 +465,40 @@ export class GroupSettingsPage {
       this.type = g.type;
       this.currency = g.defaultCurrency;
       this.simplify = g.simplifyDebts;
+      this.splitType = g.defaultSplitType;
+      this.splitValues = {};
+      for (const v of g.defaultSplit) this.splitValues[v.userId] = v.value;
     }
+  }
+
+  setSplitType(t: SplitType) {
+    this.splitType = t;
+    this.dirty.set(true);
+    // Start percentages as an even split so the user only adjusts.
+    if (t === 'Percent' && !Object.values(this.splitValues).some(v => v > 0)) {
+      const ids = this.activeMembers().map(m => m.user.id);
+      ids.forEach((id, i) => this.splitValues[id] = i === 0 ? 100 - Math.floor(100 / ids.length) * (ids.length - 1) : Math.floor(100 / ids.length));
+    }
+    if (t === 'Shares' && !Object.values(this.splitValues).some(v => v > 0)) for (const m of this.activeMembers()) this.splitValues[m.user.id] = 1;
+  }
+
+  splitNote() {
+    const ids = this.activeMembers().map(m => m.user.id);
+    const sum = Math.round(ids.reduce((s, id) => s + (this.splitValues[id] || 0), 0) * 100) / 100;
+    if (this.splitType === 'Percent') return { ok: Math.abs(sum - 100) < 0.01, text: `${sum}% of 100%` };
+    return { ok: sum > 0, text: `${sum} total shares` };
   }
 
   async save() {
     if (this.busy()) return;
     this.busy.set(true);
     try {
-      this.group.set(await this.api.updateGroup(this.id, { name: this.name.trim(), type: this.type, defaultCurrency: this.currency, simplifyDebts: this.simplify }));
+      if (this.splitType !== 'Equal' && !this.splitNote().ok) { await this.ui.toast(this.splitNote().text, 'danger'); return; }
+      this.group.set(await this.api.updateGroup(this.id, {
+        name: this.name.trim(), type: this.type, defaultCurrency: this.currency, simplifyDebts: this.simplify,
+        defaultSplitType: this.splitType,
+        defaultSplit: this.activeMembers().map(m => ({ userId: m.user.id, value: this.splitValues[m.user.id] || 0 })).filter(v => v.value > 0),
+      }));
       this.dirty.set(false);
       this.realtime.notifyLocalChange();
       await this.ui.toast('Group saved', 'success');

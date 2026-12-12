@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SplitMate.Application.Common;
 using SplitMate.Application.Contracts;
@@ -14,7 +15,9 @@ internal sealed class GroupService(
     ICurrentUser currentUser,
     UserDirectory directory,
     ActivityRecorder activity,
-    BalanceLoader balances) : IGroupService
+    BalanceLoader balances,
+    ExpenseService expenses,
+    IExchangeRateService rates) : IGroupService
 {
     private Guid Me => currentUser.UserId;
 
@@ -105,8 +108,16 @@ internal sealed class GroupService(
         var currency = Currencies.Normalize(request.DefaultCurrency, group.DefaultCurrency);
         if (request.SimplifyDebts != group.SimplifyDebts)
             changes.Add($"turned {(request.SimplifyDebts ? "on" : "off")} simplify debts in {Mapping.Quote(name)}");
+        var (splitType, splitJson) = ValidateDefaultSplit(group, request.DefaultSplitType, request.DefaultSplit);
+        if (splitType != group.DefaultSplitType || splitJson != group.DefaultSplitJson)
+            changes.Add(splitType == SplitType.Equal
+                ? $"made new expenses in {Mapping.Quote(name)} split equally by default"
+                : $"set a default {(splitType == SplitType.Percent ? "percentage" : "shares")} split for {Mapping.Quote(name)}");
         if (changes.Count == 0 && (request.Type != group.Type || currency != group.DefaultCurrency))
             changes.Add($"updated the settings of {Mapping.Quote(name)}");
+
+        group.DefaultSplitType = splitType;
+        group.DefaultSplitJson = splitJson;
 
         group.Name = name;
         group.Type = request.Type;
@@ -353,6 +364,82 @@ internal sealed class GroupService(
         return value;
     }
 
+    /// <summary>
+    /// Validates a default split. Unchanged when the request leaves it out (older clients); only equal,
+    /// percentage and shares make sense as a default.
+    /// </summary>
+    private static (SplitType Type, string? Json) ValidateDefaultSplit(Group group, SplitType? type, List<SplitInputDto>? values)
+    {
+        if (type is null) return (group.DefaultSplitType, group.DefaultSplitJson);
+        if (type == SplitType.Equal) return (SplitType.Equal, null);
+        if (type is not (SplitType.Percent or SplitType.Shares))
+            throw new ValidationException("A default split can be equal, by percentage or by shares.");
+
+        var members = group.Members.Where(m => m.IsActive).Select(m => m.UserId).ToHashSet();
+        var map = (values ?? [])
+            .Where(v => members.Contains(v.UserId) && v.Value > 0)
+            .GroupBy(v => v.UserId)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Last().Value, 4));
+        if (map.Count == 0) throw new ValidationException("Give at least one member a share of the default split.");
+        if (map.Values.Any(v => v > 1_000_000)) throw new ValidationException("Those values are too large.");
+        if (type == SplitType.Percent && Math.Abs(map.Values.Sum() - 100m) > 0.01m)
+            throw new ValidationException("Default split percentages must add up to 100%.");
+        return (type.Value, JsonSerializer.Serialize(map));
+    }
+
+    internal static List<SplitInputDto> ReadDefaultSplit(Group group)
+    {
+        if (group.DefaultSplitType == SplitType.Equal || string.IsNullOrEmpty(group.DefaultSplitJson)) return [];
+        try
+        {
+            var map = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(group.DefaultSplitJson) ?? [];
+            return map.Select(kv => new SplitInputDto(kv.Key, kv.Value)).ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public async Task<GroupDetailDto> ConvertCurrencyAsync(Guid groupId, ConvertCurrencyRequest request, CancellationToken ct)
+    {
+        var group = await LoadAsync(groupId, ct);
+        EnsureMember(group);
+        var to = Currencies.Normalize(request.ToCurrency, group.DefaultCurrency);
+
+        var (debts, _) = await balances.ForGroupAsync(group, ct);
+        var foreign = debts.Where(d => d.Currency != to && d.Amount > 0).ToList();
+        if (foreign.Count == 0) throw new ValidationException($"All balances in this group are already in {to}.");
+
+        var users = await directory.GetUsersAsync(foreign.SelectMany(d => new[] { d.From, d.To }), ct);
+        var lines = new List<string>();
+        var now = DateTime.UtcNow;
+        foreach (var debt in foreign)
+        {
+            var rate = await rates.ConvertAsync(1m, debt.Currency, to, ct)
+                       ?? throw new ValidationException($"No exchange rate is available for {debt.Currency} → {to} right now. Try again later.");
+            var converted = Math.Round(debt.Amount * rate, 2);
+            if (converted <= 0) continue;
+            var note = $"Currency conversion: {debt.Currency} {debt.Amount:N2} → {to} {converted:N2} at 1 {debt.Currency} = {rate:0.######} {to}";
+
+            // Settle the old-currency debt, then record the same debt again in the new currency.
+            var settle = await expenses.BuildPaymentAsync(new PaymentRequest(group.Id, debt.From, debt.To, debt.Amount, debt.Currency, now, note), ct);
+            var carry = await expenses.BuildPaymentAsync(new PaymentRequest(group.Id, debt.To, debt.From, converted, to, now, note), ct);
+            settle.Description = carry.Description = "Currency conversion";
+            db.Expenses.AddRange(settle, carry);
+            lines.Add($"{users.Get(debt.From).Name} → {users.Get(debt.To).Name}: {debt.Currency} {debt.Amount:N2} = {to} {converted:N2}");
+        }
+
+        group.UpdatedAtUtc = now;
+        activity.Add(ActivityType.CurrencyConverted, Me,
+            $"converted balances in {Mapping.Quote(group.Name)} to {to} ({string.Join("; ", lines)})",
+            ActiveMemberIds(group), groupId: group.Id);
+
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
+        return await ToDetailAsync(group, ct);
+    }
+
     private async Task<GroupDetailDto> ToDetailAsync(Group group, CancellationToken ct)
     {
         var (debts, nets) = await balances.ForGroupAsync(group, ct);
@@ -379,6 +466,8 @@ internal sealed class GroupService(
             group.Id, group.Name, group.Type, group.DefaultCurrency, group.SimplifyDebts, group.InviteToken,
             group.CreatedById, group.CreatedAtUtc, members,
             debts.Select(d => new DebtDto(d.GroupId, d.Currency, users.Get(d.From), users.Get(d.To), d.Amount)).ToList(),
-            totals.Select(t => new CurrencyAmount(t.Currency, t.Total)).ToList());
+            totals.Select(t => new CurrencyAmount(t.Currency, t.Total)).ToList(),
+            group.DefaultSplitType,
+            ReadDefaultSplit(group));
     }
 }

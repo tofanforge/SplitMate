@@ -18,6 +18,12 @@
       }
     },
     {
+      "name": "receipt-scanner",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": { "files": ["/ocr/**"] }
+    },
+    {
       "name": "assets",
       "installMode": "lazy",
       "updateMode": "prefetch",

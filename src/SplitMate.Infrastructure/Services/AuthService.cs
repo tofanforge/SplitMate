@@ -225,6 +225,14 @@ internal sealed class AuthService(
         var user = await CurrentAsync();
         user.DisplayName = name;
         user.DefaultCurrency = Currencies.Normalize(request.DefaultCurrency, user.DefaultCurrency);
+        if (request.UpiId is not null)
+        {
+            // Null leaves it unchanged (older apps); an empty string removes it.
+            var upi = request.UpiId.Trim();
+            if (upi.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(upi, @"^[A-Za-z0-9.\-_]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$"))
+                throw new ValidationException("Enter a UPI ID like name@okbank.");
+            user.UpiId = upi.Length == 0 ? null : upi;
+        }
         EnsureSucceeded(await userManager.UpdateAsync(user));
         return await ToMeAsync(user);
     }
@@ -252,7 +260,7 @@ internal sealed class AuthService(
 
     private async Task<MeDto> ToMeAsync(ApplicationUser user) => new(
         user.Id, user.DisplayName, user.Email ?? string.Empty, user.DefaultCurrency,
-        await userManager.HasPasswordAsync(user), user.CreatedAtUtc);
+        await userManager.HasPasswordAsync(user), user.CreatedAtUtc, user.UpiId);
 
     private async Task<AuthResponse> IssueTokensAsync(ApplicationUser user, CancellationToken ct, RefreshToken? replacing = null)
     {

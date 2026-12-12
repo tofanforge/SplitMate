@@ -53,6 +53,7 @@ internal sealed class RecurringExpenseProcessor(
                     Date = source.NextRepeatDate!.Value,
                     SplitType = source.SplitType,
                     Notes = source.Notes,
+                    ItemsJson = source.ItemsJson,
                     RecurringSourceId = source.Id,
                     CreatedById = source.CreatedById,
                     UpdatedById = source.CreatedById

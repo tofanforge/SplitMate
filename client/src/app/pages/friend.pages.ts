@@ -13,6 +13,7 @@ import { CURRENCIES, fromDateInput, money, toDateInput } from '../core/format';
 import { Expense, FriendDetail, User } from '../core/models';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
+import { openAppLink, upiLink } from '../core/platform';
 import { AvatarComponent, BalanceComponent, ExpenseItemComponent } from '../shared/shared';
 import { groupByMonth } from './group.pages';
 import { liveLoad } from './tabs.pages';
@@ -163,7 +164,7 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
   selector: 'sm-settle',
   imports: [
     FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonBackButton, IonContent, IonList, IonItem,
-    IonLabel, IonListHeader, IonNote, IonInput, IonSelect, IonSelectOption, IonSpinner, AvatarComponent, BalanceComponent,
+    IonLabel, IonListHeader, IonNote, IonInput, IonSelect, IonSelectOption, IonSpinner, IonIcon, AvatarComponent, BalanceComponent,
   ],
   template: `
     <ion-header>
@@ -210,6 +211,14 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
         <ion-item><ion-input label="Date" type="date" [(ngModel)]="date"></ion-input></ion-item>
         <ion-item><ion-input label="Note" placeholder="Optional" [(ngModel)]="notes" maxlength="500"></ion-input></ion-item>
       </ion-list>
+      @if (!editId && upiPayee(); as payee) {
+        <div class="upi-card">
+          <div><b>Pay {{ payee.name }} with UPI</b><span class="muted small">{{ payee.upiId }} · opens Google Pay, PhonePe, Paytm or any UPI app</span></div>
+          <ion-button (click)="payUpi(payee)" [disabled]="!amount"><ion-icon slot="start" name="phone-portrait-outline"></ion-icon>Pay {{ amount ? money(amount, 'INR') : '' }}</ion-button>
+        </div>
+      } @else if (!editId && fromId === me() && currency === 'INR' && toId) {
+        <p class="muted small ion-padding-horizontal">Tip: when {{ nameOf(toId) }} adds a UPI ID in their account, you can pay them from here in one tap.</p>
+      }
       <div class="ion-padding">
         <ion-button expand="block" (click)="save()" [disabled]="busy()">
           @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { {{ editId ? 'Save changes' : 'Record payment' }} }
@@ -244,6 +253,25 @@ export class SettleUpPage {
   busy = signal(false);
   money = money;
   other = (s: Suggestion) => (s.from.id === this.me() ? s.to : s.from);
+  nameOf = (id: string) => this.people().find(p => p.id === id)?.name ?? 'they';
+
+  /** The person you're paying, when you're the payer, it's in INR and they have a UPI ID. */
+  upiPayee() {
+    if (this.fromId !== this.me() || this.currency !== 'INR') return null;
+    const to = this.people().find(p => p.id === this.toId);
+    return to?.upiId ? to : null;
+  }
+
+  async payUpi(payee: User) {
+    if (!this.amount || !payee.upiId) return;
+    openAppLink(upiLink(payee.upiId, payee.name, this.amount, 'SplitMate settle up'));
+    // Back from the UPI app: offer to record it so balances update.
+    setTimeout(async () => {
+      if (await this.ui.confirm('Did the payment go through?', `Record ${money(this.amount!, 'INR')} paid to ${payee.name} in SplitMate?`, 'Record payment')) {
+        await this.save();
+      }
+    }, 1500);
+  }
 
   constructor() { void this.load(); }
 

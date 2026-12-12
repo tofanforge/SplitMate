@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SplitMate.Application.Common;
 using SplitMate.Application.Contracts;
@@ -12,7 +13,9 @@ internal sealed class ExpenseService(
     SplitMateDbContext db,
     ICurrentUser currentUser,
     UserDirectory directory,
-    ActivityRecorder activity) : IExpenseService
+    ActivityRecorder activity,
+    IImageStorage images,
+    BudgetService budgets) : IExpenseService
 {
     private Guid Me => currentUser.UserId;
 
@@ -43,12 +46,26 @@ internal sealed class ExpenseService(
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim();
-            expenses = expenses.Where(e => e.Description.Contains(term));
+            if (term.Length > 100) term = term[..100];
+            expenses = expenses.Where(e =>
+                e.Description.Contains(term) ||
+                (e.Notes != null && e.Notes.Contains(term)) ||
+                (e.ItemsJson != null && e.ItemsJson.Contains(term)) ||
+                (e.Group != null && e.Group.Name.Contains(term)));
         }
+        if (!string.IsNullOrWhiteSpace(query.Category))
+        {
+            var category = Categories.Normalize(query.Category);
+            expenses = expenses.Where(e => e.Category == category && !e.IsPayment);
+        }
+        if (query.Payments is { } payments) expenses = expenses.Where(e => e.IsPayment == payments);
+        if (query.From is { } from) expenses = expenses.Where(e => e.Date >= from.Date);
+        if (query.To is { } to) expenses = expenses.Where(e => e.Date < to.Date.AddDays(1));
 
         var rows = await expenses
             .Include(e => e.Shares)
             .Include(e => e.Group)
+            .Include(e => e.Attachments)
             .OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAtUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize + 1)
@@ -79,6 +96,7 @@ internal sealed class ExpenseService(
             impacts: Impacts(expense), currency: expense.Currency);
 
         await db.SaveChangesAsync(ct);
+        await budgets.CheckAlertsAsync(expense, ct);
         await activity.PublishAsync(ct);
         return await GetAsync(expense.Id, ct);
     }
@@ -112,6 +130,7 @@ internal sealed class ExpenseService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (changes.Count > 0) await budgets.CheckAlertsAsync(expense, ct);
         await activity.PublishAsync(ct);
         return await GetAsync(expense.Id, ct);
     }
@@ -346,11 +365,11 @@ internal sealed class ExpenseService(
     /// <summary>What an expense looked like before an edit, to describe the edit afterwards.</summary>
     private sealed record Snapshot(
         string Description, decimal Amount, string Currency, DateTime Date, string Category, Guid? GroupId, string? GroupName,
-        string? Notes, RepeatInterval Repeat, SplitType SplitType,
+        string? Notes, RepeatInterval Repeat, SplitType SplitType, string? ItemsJson,
         Dictionary<Guid, decimal> Paid, Dictionary<Guid, decimal> Owed, Dictionary<Guid, decimal> Impacts)
     {
         public static Snapshot Of(Expense e) => new(
-            e.Description, e.Amount, e.Currency, e.Date, e.Category, e.GroupId, e.Group?.Name, e.Notes, e.Repeat, e.SplitType,
+            e.Description, e.Amount, e.Currency, e.Date, e.Category, e.GroupId, e.Group?.Name, e.Notes, e.Repeat, e.SplitType, e.ItemsJson,
             e.Shares.Where(s => s.PaidShare != 0).ToDictionary(s => s.UserId, s => s.PaidShare),
             e.Shares.Where(s => s.OwedShare != 0).ToDictionary(s => s.UserId, s => s.OwedShare),
             ExpenseService.Impacts(e));
@@ -395,6 +414,8 @@ internal sealed class ExpenseService(
                 changes.Add("changed who owes what");
 
             if (before.Category != after.Category) changes.Add($"category → {after.Category}");
+            if ((before.ItemsJson ?? "") != (after.ItemsJson ?? ""))
+                changes.Add(string.IsNullOrEmpty(after.ItemsJson) ? "removed the itemized list" : "changed the itemized list");
             if (before.Repeat != after.Repeat)
                 changes.Add(after.Repeat == RepeatInterval.None ? "stopped repeating" : $"repeats {after.Repeat.ToString().ToLowerInvariant()}");
         }
@@ -479,6 +500,7 @@ internal sealed class ExpenseService(
         expense.Date = NormalizeDate(request.Date);
         expense.SplitType = request.SplitType;
         expense.Notes = Clean(request.Notes, 2000);
+        expense.ItemsJson = ValidateItems(request.Items, owed.Keys.ToHashSet());
         expense.Repeat = request.Repeat;
         expense.NextRepeatDate = request.Repeat == RepeatInterval.None ? null : RecurringExpenseProcessor.Advance(expense.Date, request.Repeat);
 
@@ -500,9 +522,87 @@ internal sealed class ExpenseService(
         return group;
     }
 
+    private static string? ValidateItems(List<ExpenseItemDto>? items, HashSet<Guid> participants)
+    {
+        if (items is null || items.Count == 0) return null;
+        if (items.Count > 200) throw new ValidationException("An expense can have up to 200 items.");
+        var clean = new List<ExpenseItemDto>();
+        foreach (var item in items)
+        {
+            var name = Clean(item.Name, 100) ?? "Item";
+            var amount = Math.Round(item.Amount, 2);
+            if (Math.Abs(amount) > 100_000_000m) throw new ValidationException($"The amount for {Mapping.Quote(name)} is too large.");
+            var people = (item.UserIds ?? []).Distinct().Where(participants.Contains).ToList();
+            clean.Add(new ExpenseItemDto(name, amount, people));
+        }
+        return JsonSerializer.Serialize(clean, JsonOptions);
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    internal static List<ExpenseItemDto> ReadItems(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return [];
+        try { return JsonSerializer.Deserialize<List<ExpenseItemDto>>(json, JsonOptions) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    // ---------- attachments (receipt photos) ----------
+
+    private const int MaxAttachments = 10;
+    private static readonly string[] ImageTypes = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+
+    public async Task<AttachmentDto> AddAttachmentAsync(
+        Guid expenseId, Stream content, string fileName, string contentType, long length, CancellationToken ct)
+    {
+        if (!images.IsEnabled)
+            throw new ValidationException("Receipt photos aren't set up on this server yet (Cloudinary keys are missing).");
+        var expense = await LoadAsync(expenseId, ct);
+        await EnsureCanEditAsync(expense, ct);
+        if (!ImageTypes.Contains((contentType ?? string.Empty).ToLowerInvariant()))
+            throw new ValidationException("Attach a photo (JPEG, PNG, WebP or HEIC).");
+        if (length <= 0) throw new ValidationException("That file is empty.");
+        if (await db.ExpenseAttachments.CountAsync(a => a.ExpenseId == expenseId, ct) >= MaxAttachments)
+            throw new ValidationException($"An expense can have up to {MaxAttachments} photos.");
+
+        var stored = await images.UploadAsync(content, fileName, $"expenses/{expenseId:N}", ct);
+        var attachment = new ExpenseAttachment
+        {
+            ExpenseId = expenseId, Url = stored.Url, PublicId = stored.PublicId, Width = stored.Width, Height = stored.Height,
+            Bytes = stored.Bytes, UploadedById = Me
+        };
+        db.ExpenseAttachments.Add(attachment);
+        activity.Add(ActivityType.ExpenseUpdated, Me,
+            $"added a receipt photo to {Mapping.Quote(expense.Description)}{await WhereAsync(expense, ct)}",
+            await RecipientsAsync(expense, ct), expense.GroupId, expense.Id);
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
+
+        var users = await directory.GetUsersAsync([Me], ct);
+        return ToDto(attachment, users);
+    }
+
+    public async Task DeleteAttachmentAsync(Guid expenseId, Guid attachmentId, CancellationToken ct)
+    {
+        var expense = await LoadAsync(expenseId, ct);
+        await EnsureCanEditAsync(expense, ct);
+        var attachment = await db.ExpenseAttachments.FirstOrDefaultAsync(a => a.Id == attachmentId && a.ExpenseId == expenseId, ct)
+                         ?? throw new NotFoundException("Photo not found.");
+        db.ExpenseAttachments.Remove(attachment);
+        activity.Add(ActivityType.ExpenseUpdated, Me,
+            $"removed a receipt photo from {Mapping.Quote(expense.Description)}{await WhereAsync(expense, ct)}",
+            await RecipientsAsync(expense, ct), expense.GroupId, expense.Id);
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
+        await images.DeleteAsync(attachment.PublicId, ct);
+    }
+
+    private AttachmentDto ToDto(ExpenseAttachment a, IReadOnlyDictionary<Guid, UserDto> users) =>
+        new(a.Id, a.Url, images.Thumbnail(a.Url, 320), a.Width, a.Height, users.Get(a.UploadedById), a.CreatedAtUtc);
+
     private async Task<Expense> LoadAsync(Guid expenseId, CancellationToken ct, bool tracking = false)
     {
-        var query = db.Expenses.Include(e => e.Shares).Include(e => e.Group).AsQueryable();
+        var query = db.Expenses.Include(e => e.Shares).Include(e => e.Group).Include(e => e.Attachments).AsQueryable();
         if (!tracking) query = query.AsNoTracking();
         return await query.FirstOrDefaultAsync(e => e.Id == expenseId && (e.GroupId == null || !e.Group!.IsDeleted), ct)
                ?? throw new NotFoundException("Expense not found.");
@@ -566,7 +666,8 @@ internal sealed class ExpenseService(
 
     private async Task<List<ExpenseDto>> ToDtosAsync(List<Expense> expenses, CancellationToken ct)
     {
-        var userIds = expenses.SelectMany(e => e.Shares.Select(s => s.UserId).Append(e.CreatedById).Append(e.UpdatedById));
+        var userIds = expenses.SelectMany(e => e.Shares.Select(s => s.UserId).Append(e.CreatedById).Append(e.UpdatedById)
+            .Concat(e.Attachments.Select(a => a.UploadedById)));
         var users = await directory.GetUsersAsync(userIds, ct);
         var ids = expenses.Select(e => e.Id).ToList();
         var commentCounts = await db.Comments.AsNoTracking()
@@ -587,7 +688,9 @@ internal sealed class ExpenseService(
                     .Select(s => new ExpenseShareDto(users.Get(s.UserId), s.PaidShare, s.OwedShare, s.SplitValue))
                     .ToList(),
                 e.Shares.Where(s => s.UserId == Me).Sum(s => s.PaidShare - s.OwedShare),
-                commentCounts.GetValueOrDefault(e.Id)))
+                commentCounts.GetValueOrDefault(e.Id),
+                ReadItems(e.ItemsJson),
+                e.Attachments.OrderBy(a => a.CreatedAtUtc).Select(a => ToDto(a, users)).ToList()))
             .ToList();
     }
 }

@@ -72,7 +72,8 @@ internal sealed class NotificationDispatcher(
         ActivityType.ExpenseUpdated or ActivityType.ExpenseDeleted or ActivityType.ExpenseRestored => NotificationCategory.ExpenseChanged,
         ActivityType.PaymentAdded or ActivityType.PaymentUpdated or ActivityType.PaymentDeleted or ActivityType.PaymentRestored => NotificationCategory.Payments,
         ActivityType.CommentAdded => NotificationCategory.Comments,
-        ActivityType.Reminder => NotificationCategory.Reminders,
+        ActivityType.Reminder or ActivityType.BudgetAlert => NotificationCategory.Reminders,
+        ActivityType.CurrencyConverted => NotificationCategory.Payments,
         _ => NotificationCategory.Groups
     };
 
@@ -83,7 +84,9 @@ internal sealed class NotificationDispatcher(
         if (activity is null) return;
 
         var category = CategoryOf(activity.Type);
-        var recipients = activity.Recipients.Where(r => r.UserId != activity.ActorId).ToList();
+        // Budget alerts are about the person themselves, so they are the actor and the recipient.
+        var recipients = activity.Recipients
+            .Where(r => r.UserId != activity.ActorId || activity.Type == ActivityType.BudgetAlert).ToList();
 
         // Money events go only to the people in the expense/payment (or whose balance it changed);
         // the rest of the group still sees them in the activity feed.

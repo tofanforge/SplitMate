@@ -10,6 +10,12 @@ public class Group
     public GroupType Type { get; set; } = GroupType.Other;
     public string DefaultCurrency { get; set; } = "USD";
     public bool SimplifyDebts { get; set; } = true;
+
+    /// <summary>How new expenses in this group are split by default (e.g. 60/40 for a couple).</summary>
+    public SplitType DefaultSplitType { get; set; } = SplitType.Equal;
+
+    /// <summary>JSON object of member id → percent or shares, used with <see cref="DefaultSplitType"/>.</summary>
+    public string? DefaultSplitJson { get; set; }
     public string InviteToken { get; set; } = NewInviteToken();
     public Guid CreatedById { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -55,6 +61,9 @@ public class Expense
     public SplitType SplitType { get; set; } = SplitType.Equal;
     public string? Notes { get; set; }
 
+    /// <summary>Itemized receipt lines as JSON (name, amount, who shares it), when the expense was split by item.</summary>
+    public string? ItemsJson { get; set; }
+
     /// <summary>True when this record is a settle-up payment rather than a shared cost.</summary>
     public bool IsPayment { get; set; }
 
@@ -74,6 +83,38 @@ public class Expense
     public Group? Group { get; set; }
     public List<ExpenseShare> Shares { get; set; } = [];
     public List<Comment> Comments { get; set; } = [];
+    public List<ExpenseAttachment> Attachments { get; set; } = [];
+}
+
+/// <summary>A receipt photo (or other image) attached to an expense, stored on Cloudinary.</summary>
+public class ExpenseAttachment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ExpenseId { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public string PublicId { get; set; } = string.Empty;
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public long Bytes { get; set; }
+    public Guid UploadedById { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public Expense? Expense { get; set; }
+}
+
+/// <summary>A personal monthly spending limit, overall ("all") or for one category, on the user's own share of expenses.</summary>
+public class Budget
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string Category { get; set; } = "all";
+    public string Currency { get; set; } = "USD";
+    public decimal Amount { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Highest alert already sent this month (0, 80 or 100) and the month it was for (yyyy-MM).</summary>
+    public int LastAlertPercent { get; set; }
+    public string? LastAlertMonth { get; set; }
 }
 
 /// <summary>One participant's involvement in an expense: what they paid and what they owe.</summary>

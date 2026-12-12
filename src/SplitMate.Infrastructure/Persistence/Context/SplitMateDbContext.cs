@@ -25,6 +25,8 @@ public sealed class SplitMateDbContext
     public DbSet<ActivityRecipient> ActivityRecipients => Set<ActivityRecipient>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
+    public DbSet<Budget> Budgets => Set<Budget>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -43,6 +45,8 @@ public sealed class SplitMateDbContext
                 .HasMaxLength(3)
                 .HasDefaultValue("USD")
                 .IsRequired();
+
+            entity.Property(user => user.UpiId).HasMaxLength(100);
         });
 
         builder.Entity<Group>(entity =>
@@ -50,6 +54,7 @@ public sealed class SplitMateDbContext
             entity.Property(g => g.Name).HasMaxLength(100).IsRequired();
             entity.Property(g => g.DefaultCurrency).HasMaxLength(3).IsRequired();
             entity.Property(g => g.InviteToken).HasMaxLength(64).IsRequired();
+            entity.Property(g => g.DefaultSplitJson).HasMaxLength(4000);
             entity.HasIndex(g => g.InviteToken).IsUnique();
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(g => g.CreatedById).OnDelete(DeleteBehavior.Restrict);
         });
@@ -76,6 +81,7 @@ public sealed class SplitMateDbContext
             entity.Property(e => e.Currency).HasMaxLength(3).IsRequired();
             entity.Property(e => e.Category).HasMaxLength(40).IsRequired();
             entity.Property(e => e.Notes).HasMaxLength(2000);
+            entity.Property(e => e.ItemsJson);
             entity.HasOne(e => e.Group).WithMany().HasForeignKey(e => e.GroupId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.CreatedById).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.UpdatedById).OnDelete(DeleteBehavior.Restrict);
@@ -91,6 +97,25 @@ public sealed class SplitMateDbContext
             entity.HasOne(s => s.Expense).WithMany(e => e.Shares).HasForeignKey(s => s.ExpenseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(s => new { s.UserId, s.ExpenseId });
+        });
+
+        builder.Entity<ExpenseAttachment>(entity =>
+        {
+            entity.Property(a => a.Url).HasMaxLength(500).IsRequired();
+            entity.Property(a => a.PublicId).HasMaxLength(300).IsRequired();
+            entity.HasOne(a => a.Expense).WithMany(e => e.Attachments).HasForeignKey(a => a.ExpenseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.UploadedById).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(a => a.ExpenseId);
+        });
+
+        builder.Entity<Budget>(entity =>
+        {
+            entity.Property(b => b.Category).HasMaxLength(40).IsRequired();
+            entity.Property(b => b.Currency).HasMaxLength(3).IsRequired();
+            entity.Property(b => b.Amount).HasPrecision(18, 2);
+            entity.Property(b => b.LastAlertMonth).HasMaxLength(7);
+            entity.HasIndex(b => new { b.UserId, b.Category }).IsUnique();
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<PushSubscription>(entity =>

@@ -215,6 +215,47 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                     b.ToTable("ActivityRecipients");
                 });
 
+            modelBuilder.Entity("SplitMate.Domain.Entities.Budget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("LastAlertMonth")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<int>("LastAlertPercent")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Category")
+                        .IsUnique();
+
+                    b.ToTable("Budgets");
+                });
+
             modelBuilder.Entity("SplitMate.Domain.Entities.Comment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -296,6 +337,9 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPayment")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ItemsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("NextRepeatDate")
                         .HasColumnType("datetime2");
 
@@ -329,6 +373,49 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                     b.HasIndex("GroupId", "IsDeleted", "Date");
 
                     b.ToTable("Expenses");
+                });
+
+            modelBuilder.Entity("SplitMate.Domain.Entities.ExpenseAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PublicId")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<Guid>("UploadedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId");
+
+                    b.HasIndex("UploadedById");
+
+                    b.ToTable("ExpenseAttachments");
                 });
 
             modelBuilder.Entity("SplitMate.Domain.Entities.ExpenseShare", b =>
@@ -398,6 +485,13 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("DefaultSplitJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("DefaultSplitType")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("datetime2");
@@ -622,6 +716,10 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
 
+                    b.Property<string>("UpiId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("UserName")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -716,6 +814,15 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                     b.Navigation("Activity");
                 });
 
+            modelBuilder.Entity("SplitMate.Domain.Entities.Budget", b =>
+                {
+                    b.HasOne("SplitMate.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SplitMate.Domain.Entities.Comment", b =>
                 {
                     b.HasOne("SplitMate.Domain.Entities.Expense", "Expense")
@@ -753,6 +860,23 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("SplitMate.Domain.Entities.ExpenseAttachment", b =>
+                {
+                    b.HasOne("SplitMate.Domain.Entities.Expense", "Expense")
+                        .WithMany("Attachments")
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SplitMate.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Expense");
                 });
 
             modelBuilder.Entity("SplitMate.Domain.Entities.ExpenseShare", b =>
@@ -838,6 +962,8 @@ namespace SplitMate.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SplitMate.Domain.Entities.Expense", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Comments");
 
                     b.Navigation("Shares");

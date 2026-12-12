@@ -69,6 +69,35 @@ public sealed class SmsOptions
     public string? MessagingServiceSid { get; set; }
 }
 
+/// <summary>
+/// Cloudinary (free tier) for receipt photos. Set <c>Cloudinary__CloudName</c>, <c>Cloudinary__ApiKey</c> and
+/// <c>Cloudinary__ApiSecret</c>, or a single <c>Cloudinary__Url</c> (cloudinary://key:secret@cloud).
+/// </summary>
+public sealed class CloudinaryOptions
+{
+    public const string Section = "Cloudinary";
+    public string? Url { get; set; }
+    public string? CloudName { get; set; }
+    public string? ApiKey { get; set; }
+    public string? ApiSecret { get; set; }
+    public string Folder { get; set; } = "splitmate";
+
+    /// <summary>Largest upload accepted, in bytes (the app compresses photos to well under this).</summary>
+    public long MaxBytes { get; set; } = 8 * 1024 * 1024;
+
+    public void ApplyUrl()
+    {
+        if (string.IsNullOrWhiteSpace(Url) || !Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != "cloudinary") return;
+        var parts = uri.UserInfo.Split(':', 2);
+        ApiKey ??= Uri.UnescapeDataString(parts[0]);
+        if (parts.Length > 1) ApiSecret ??= Uri.UnescapeDataString(parts[1]);
+        CloudName ??= uri.Host;
+    }
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(CloudName) && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(ApiSecret);
+}
+
 public sealed class GoogleAuthOptions
 {
     public const string Section = "GoogleAuth";
@@ -112,4 +141,15 @@ public static class Categories
         var value = (category ?? "general").Trim().ToLowerInvariant();
         return Supported.Contains(value) ? value : "general";
     }
+
+    /// <summary>Readable name, e.g. <c>food-other</c> → "Food (other)", <c>tv-phone-internet</c> → "TV/phone/internet".</summary>
+    public static string Label(string category) => category switch
+    {
+        "tv-phone-internet" => "TV/phone/internet",
+        "bus-train" => "Bus/train",
+        "heat-gas" => "Heat/gas",
+        _ when category.EndsWith("-other", StringComparison.Ordinal) =>
+            char.ToUpperInvariant(category[0]) + category[1..^6] + " (other)",
+        _ => char.ToUpperInvariant(category[0]) + category[1..].Replace('-', ' ')
+    };
 }

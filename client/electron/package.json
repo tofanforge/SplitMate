@@ -1,9 +1,9 @@
 {
   "name": "splitmate-desktop",
-  "productName": "SplitMate",
+  "productName": "Nuvoro",
   "version": "1.0.0",
   "description": "Split bills and expenses with friends and groups.",
-  "author": "SplitMate",
+  "author": "Nuvoro",
   "license": "UNLICENSED",
   "private": true,
   "main": "main.cjs",
@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "app.splitmate.desktop",
-    "productName": "SplitMate",
+    "productName": "Nuvoro",
     "directories": {
       "output": "release",
       "buildResources": "build"

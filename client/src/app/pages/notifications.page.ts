@@ -38,27 +38,27 @@ const CATEGORIES: { key: NotificationCategory; label: string; hint: string }[] =
       @if (s(); as st) {
         <ion-list lines="full" inset="true">
           <ion-list-header>This device</ion-list-header>
-          @if (push.pushSupported && st.pushEnabled) {
+          @if (push.pushSupported && (push.isAppPush ? st.appPushEnabled : st.pushEnabled)) {
             <ion-item>
               <ion-icon slot="start" name="notifications-outline"></ion-icon>
               <ion-toggle [checked]="push.state() === 'on'" (ionChange)="togglePush($event.detail.checked)" [disabled]="busy() || push.state() === 'denied'">
                 <ion-label class="ion-text-wrap">Push notifications
-                  <p class="muted small">Arrive even when SplitMate is closed.</p>
+                  <p class="muted small">Arrive even when Nuvoro is closed.</p>
                 </ion-label>
               </ion-toggle>
             </ion-item>
             @if (push.state() === 'denied') {
-              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Notifications are blocked for this site. Allow them in your browser's site settings, then come back.</ion-label></ion-item>
+              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">{{ push.isAppPush ? 'Notifications are blocked for Nuvoro. Allow them in your phone settings (Apps → Nuvoro → Notifications), then come back.' : "Notifications are blocked for this site. Allow them in your browser's site settings, then come back." }}</ion-label></ion-item>
             }
           } @else if (push.needsHomeScreen) {
             <ion-item lines="none"><ion-icon slot="start" name="notifications-outline"></ion-icon>
-              <ion-label class="ion-text-wrap small">On iPhone, first add SplitMate to your Home Screen (Share → <b>Add to Home Screen</b>), open it from there, and turn on push here.</ion-label></ion-item>
+              <ion-label class="ion-text-wrap small">On iPhone, first add Nuvoro to your Home Screen (Share → <b>Add to Home Screen</b>), open it from there, and turn on push here.</ion-label></ion-item>
           } @else if (push.hasNotificationApi && !isNative) {
             <ion-item>
               <ion-icon slot="start" name="notifications-outline"></ion-icon>
               <ion-toggle [checked]="push.osNotifications()" (ionChange)="toggleOs($event.detail.checked)">
                 <ion-label class="ion-text-wrap">{{ isDesktop ? 'Desktop notifications' : 'Notifications while open' }}
-                  <p class="muted small">Shown while SplitMate is running in the background.</p>
+                  <p class="muted small">Shown while Nuvoro is running in the background.</p>
                 </ion-label>
               </ion-toggle>
             </ion-item>
@@ -81,8 +81,8 @@ const CATEGORIES: { key: NotificationCategory; label: string; hint: string }[] =
         @if (channel() === 'sms') {
           <ion-list lines="full" inset="true">
             <ion-list-header>Phone number</ion-list-header>
-            @if (!st.smsEnabled) {
-              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Text messages aren't set up on this server yet.</ion-label></ion-item>
+            @if (!st.phoneCodeChannel) {
+              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Phone numbers can't be verified on this server yet.</ion-label></ion-item>
             } @else if (st.phoneVerified) {
               <ion-item>
                 <ion-icon slot="start" name="phone-portrait-outline"></ion-icon>
@@ -104,11 +104,11 @@ const CATEGORIES: { key: NotificationCategory; label: string; hint: string }[] =
                   <ion-button slot="end" (click)="verify()" [disabled]="busy() || code.trim().length < 6">Verify</ion-button>
                 </ion-item>
                 <ion-item lines="none">
-                  <ion-label class="ion-text-wrap small muted">We texted a code to {{ phone }}. It expires in 3 minutes.</ion-label>
+                  <ion-label class="ion-text-wrap small muted">We sent a code {{ st.phoneCodeChannel === 'whatsapp' ? 'on WhatsApp' : 'by text message' }} to {{ phone }}. It expires in 3 minutes.</ion-label>
                   <ion-button slot="end" fill="clear" size="small" (click)="codeSent.set(false)">Change number</ion-button>
                 </ion-item>
               }
-              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Include your country code. Standard message rates may apply.</ion-label></ion-item>
+              <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Include your country code. A verified number also lets you log in with a code instead of your password.</ion-label></ion-item>
             }
           </ion-list>
         }
@@ -118,7 +118,7 @@ const CATEGORIES: { key: NotificationCategory; label: string; hint: string }[] =
           @if (channel() === 'email' && !st.emailEnabled) {
             <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Email isn't set up on this server yet; your choices are saved for when it is.</ion-label></ion-item>
           }
-          @if (channel() === 'push' && !st.pushEnabled) {
+          @if (channel() === 'push' && !(push.isAppPush ? st.appPushEnabled : st.pushEnabled)) {
             <ion-item lines="none"><ion-label class="ion-text-wrap small muted">Push isn't set up on this server yet; your choices are saved for when it is.</ion-label></ion-item>
           }
           @for (c of categories; track c.key) {
@@ -183,10 +183,10 @@ export class NotificationsPage {
 
   async togglePush(on: boolean) {
     const st = this.s();
-    if (!st?.pushPublicKey || on === (this.push.state() === 'on')) return;
+    if (!st || (!this.push.isAppPush && !st.pushPublicKey) || on === (this.push.state() === 'on')) return;
     await this.run(async () => {
       if (on) {
-        await this.push.enablePush(st.pushPublicKey!);
+        await this.push.enablePush(st.pushPublicKey);
         await this.ui.toast('Push notifications are on for this device', 'success');
       } else {
         await this.push.disablePush();

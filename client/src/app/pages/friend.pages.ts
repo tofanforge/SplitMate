@@ -135,7 +135,7 @@ export class FriendDetailPage {
     openWhatsApp(`Hi ${d.summary.friend.name}, just a friendly reminder: you owe me ${owed} on SplitMate. Details: ${webLink('/tabs/friends')}`);
   }
 
-  /** Invites a friend who hasn't joined SplitMate yet. */
+  /** Invites a friend who hasn't joined Nuvoro yet. */
   whatsappInvite() {
     const d = this.detail();
     if (!d) return;
@@ -240,7 +240,7 @@ interface Suggestion { groupId: string | null; groupName: string | null; from: U
         <ion-button expand="block" (click)="save()" [disabled]="busy()">
           @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { {{ editId ? 'Save changes' : 'Record payment' }} }
         </ion-button>
-        <p class="muted small center">This records a payment you made outside SplitMate (cash, bank transfer, UPI…). No money is moved.</p>
+        <p class="muted small center">This records a payment you made outside Nuvoro (cash, bank transfer, UPI…). No money is moved.</p>
       </div>
     </ion-content>`,
 })
@@ -281,10 +281,10 @@ export class SettleUpPage {
 
   async payUpi(payee: User) {
     if (!this.amount || !payee.upiId) return;
-    openAppLink(upiLink(payee.upiId, payee.name, this.amount, 'SplitMate settle up'));
+    openAppLink(upiLink(payee.upiId, payee.name, this.amount, 'Nuvoro settle up'));
     // Back from the UPI app: offer to record it so balances update.
     setTimeout(async () => {
-      if (await this.ui.confirm('Did the payment go through?', `Record ${money(this.amount!, 'INR')} paid to ${payee.name} in SplitMate?`, 'Record payment')) {
+      if (await this.ui.confirm('Did the payment go through?', `Record ${money(this.amount!, 'INR')} paid to ${payee.name} in Nuvoro?`, 'Record payment')) {
         await this.save();
       }
     }, 1500);

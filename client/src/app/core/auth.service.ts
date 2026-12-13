@@ -4,7 +4,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from './config';
-import { AuthResponse, Me, PublicConfig } from './models';
+import { AuthResponse, Me, PhoneStartResponse, PublicConfig } from './models';
 
 const ACCESS_KEY = 'sm.access';
 const ACCESS_EXP_KEY = 'sm.accessExp';
@@ -60,6 +60,23 @@ export class AuthService {
 
   google(idToken: string) {
     return this.authenticate('google', { idToken });
+  }
+
+  /** Sends a login code to the number (WhatsApp, or SMS as a fallback). */
+  phoneStart(phoneNumber: string) {
+    return firstValueFrom(this.http.post<PhoneStartResponse>(`${API_URL}/api/auth/phone/start`, { phoneNumber }));
+  }
+
+  /** Signs in with the code. For a number without an account it returns a token to finish signing up. */
+  async phoneVerify(phoneNumber: string, code: string): Promise<{ user: Me | null; registrationToken: string | null }> {
+    const res = await firstValueFrom(this.http.post<{ auth: AuthResponse | null; registrationToken: string | null }>(
+      `${API_URL}/api/auth/phone/verify`, { phoneNumber, code }));
+    if (res.auth) { this.store(res.auth); return { user: res.auth.user, registrationToken: null }; }
+    return { user: null, registrationToken: res.registrationToken };
+  }
+
+  phoneRegister(registrationToken: string, name: string, email: string | null, defaultCurrency: string) {
+    return this.authenticate('phone/register', { registrationToken, name, email, defaultCurrency });
   }
 
   async logout() {

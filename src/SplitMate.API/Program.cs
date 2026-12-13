@@ -41,7 +41,7 @@ builder.Services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "SplitMate API", Version = "v1" });
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Nuvoro API", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http,
@@ -171,6 +171,6 @@ app.MapHub<NotificationsHub>("/hubs/notifications");
 app.MapHealthChecks("/health");
 // "version" is the deployed git commit (Render sets RENDER_GIT_COMMIT); CI/CD waits for it to match after a deploy.
 var version = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") ?? Environment.GetEnvironmentVariable("APP_VERSION") ?? "dev";
-app.MapGet("/", () => Results.Ok(new { name = "SplitMate API", status = "ok", version }));
+app.MapGet("/", () => Results.Ok(new { name = "Nuvoro API", status = "ok", version }));
 
 app.Run();

@@ -18,6 +18,15 @@ public interface IEmailSender
     Task SendAsync(string to, string subject, string htmlBody, CancellationToken ct = default);
 }
 
+/// <summary>Sends one-time codes by WhatsApp when it is set up, otherwise by SMS.</summary>
+public interface IOtpSender
+{
+    bool IsEnabled { get; }
+    /// <summary>"whatsapp", "sms" or "log".</summary>
+    string Channel { get; }
+    Task SendCodeAsync(string toE164, string code, CancellationToken ct = default);
+}
+
 public interface ISmsSender
 {
     /// <summary>True when SMS can be sent (a provider, or the development log provider, is configured).</summary>
@@ -34,6 +43,7 @@ public interface INotificationSettingsService
     Task<NotificationSettingsDto> RemovePhoneAsync(CancellationToken ct);
     Task SubscribePushAsync(PushSubscriptionRequest request, string? userAgent, CancellationToken ct);
     Task UnsubscribePushAsync(string endpoint, CancellationToken ct);
+    Task SubscribeAppPushAsync(AppPushTokenRequest request, string? userAgent, CancellationToken ct);
     Task<int> SendTestAsync(CancellationToken ct);
 }
 
@@ -42,6 +52,9 @@ public interface IAuthService
     Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct);
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct);
     Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request, CancellationToken ct);
+    Task<PhoneStartResponse> StartPhoneLoginAsync(PhoneNumberRequest request, CancellationToken ct);
+    Task<PhoneVerifyResponse> VerifyPhoneLoginAsync(VerifyPhoneRequest request, CancellationToken ct);
+    Task<AuthResponse> RegisterWithPhoneAsync(PhoneRegisterRequest request, CancellationToken ct);
     Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct);
     Task LogoutAsync(RefreshRequest request, CancellationToken ct);
     Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct);

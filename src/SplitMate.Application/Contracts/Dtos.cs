@@ -20,7 +20,13 @@ public sealed record ForgotPasswordRequest(string Email);
 public sealed record ResetPasswordRequest(string Email, string Token, string NewPassword);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
 public sealed record UpdateProfileRequest(string Name, string DefaultCurrency, string? UpiId = null);
-public sealed record PublicConfigDto(string? GoogleClientId, bool EmailEnabled);
+public sealed record PublicConfigDto(string? GoogleClientId, bool EmailEnabled, bool PhoneLoginEnabled = false, string? PhoneCodeChannel = null);
+
+// Phone login: start → verify the code → (new numbers only) register with a name.
+public sealed record PhoneStartResponse(string Channel, int ExpiresInSeconds, int ResendAfterSeconds);
+/// <summary>Either <c>Auth</c> (the number belongs to an account) or <c>RegistrationToken</c> (a new number).</summary>
+public sealed record PhoneVerifyResponse(AuthResponse? Auth, string? RegistrationToken);
+public sealed record PhoneRegisterRequest(string RegistrationToken, string Name, string? Email, string? DefaultCurrency);
 
 // ---------- Notifications ----------
 
@@ -34,7 +40,11 @@ public sealed record NotificationSettingsDto(
     bool PushEnabled,
     string? PushPublicKey,
     int PushDevices,
-    bool SmsEnabled);
+    bool SmsEnabled,
+    /// <summary>How phone verification codes are sent: "whatsapp", "sms", or null when not set up.</summary>
+    string? PhoneCodeChannel = null,
+    /// <summary>True when the Android/iOS apps can get push notifications (Firebase).</summary>
+    bool AppPushEnabled = false);
 
 public sealed record UpdateNotificationSettingsRequest(
     List<NotificationCategory>? Email, List<NotificationCategory>? Push, List<NotificationCategory>? Sms);
@@ -42,6 +52,8 @@ public sealed record UpdateNotificationSettingsRequest(
 public sealed record PhoneNumberRequest(string PhoneNumber);
 public sealed record VerifyPhoneRequest(string PhoneNumber, string Code);
 public sealed record PushSubscriptionRequest(string Endpoint, string P256dh, string Auth);
+/// <summary>A Firebase device token from the Android/iOS app.</summary>
+public sealed record AppPushTokenRequest(string Token, string? Platform);
 public sealed record PushUnsubscribeRequest(string Endpoint);
 
 // ---------- Money ----------

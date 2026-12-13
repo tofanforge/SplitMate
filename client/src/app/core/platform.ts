@@ -113,7 +113,7 @@ export function openWhatsApp(text: string, phone?: string | null): void {
 
 /** Message inviting someone to join SplitMate. */
 export function inviteMessage(name: string): string {
-  return `Hi ${name}, I'm using SplitMate to split our expenses. Join me here: ${webLink('/register')}`;
+  return `Hi ${name}, I'm using Nuvoro to split our expenses. Join me here: ${webLink('/register')}`;
 }
 
 /** UPI deep link that opens any UPI app with the payee, amount and note filled in. */

@@ -19,6 +19,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
 
     public async Task SendAsync(string to, string subject, string htmlBody, CancellationToken ct = default)
     {
+        if (PhoneNumbers.IsPhoneOnlyEmail(to)) return; // phone-only accounts have no real inbox
         if (!IsEnabled)
         {
             logger.LogInformation("Email disabled; would send '{Subject}' to {To}", subject, to);
@@ -33,7 +34,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
         {
             HtmlBody = $"""
                 <div style="font-family:Arial,sans-serif;font-size:15px;color:#222;max-width:520px">
-                  <div style="font-size:22px;font-weight:bold;color:#1aa37a;margin-bottom:16px">SplitMate</div>
+                  <div style="font-size:22px;font-weight:bold;color:#1aa37a;margin-bottom:16px">Nuvoro</div>
                   {htmlBody}
                 </div>
                 """

@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Firebase app config: kept out of git; CI writes it from the GOOGLE_SERVICES_JSON secret.
+client/android/app/google-services.json
+client/ios/App/App/GoogleService-Info.plist

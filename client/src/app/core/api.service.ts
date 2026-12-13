@@ -8,7 +8,7 @@ import {
   ServerFeatures, SplitInput, SplitType, Stats, User,
 } from './models';
 
-/** Thin typed wrapper over the SplitMate REST API. All methods return promises. */
+/** Thin typed wrapper over the Nuvoro REST API. All methods return promises. */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
@@ -114,6 +114,7 @@ export class ApiService {
   addPushSubscription(sub: { endpoint: string; p256dh: string; auth: string }) {
     return this.post<void>('/api/me/notifications/push-subscriptions', sub);
   }
+  addAppPushToken(token: string, platform: string) { return this.post<void>('/api/me/notifications/app-push-tokens', { token, platform }); }
   removePushSubscription(endpoint: string) { return this.post<void>('/api/me/notifications/push-subscriptions/remove', { endpoint }); }
   sendTestNotification() { return this.post<{ channels: number }>('/api/me/notifications/test'); }
 }

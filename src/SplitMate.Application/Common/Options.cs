@@ -37,7 +37,7 @@ public sealed class EmailOptions
     public string? UserName { get; set; }
     public string? Password { get; set; }
     public string FromEmail { get; set; } = "no-reply@splitmate.app";
-    public string FromName { get; set; } = "SplitMate";
+    public string FromName { get; set; } = "Nuvoro";
 }
 
 /// <summary>
@@ -67,6 +67,35 @@ public sealed class SmsOptions
     public string? AuthToken { get; set; }
     public string? From { get; set; }
     public string? MessagingServiceSid { get; set; }
+}
+
+/// <summary>
+/// Firebase Cloud Messaging for the Android app. Paste the whole service account key JSON
+/// (Firebase console → Project settings → Service accounts → Generate new private key) into
+/// <c>Firebase__ServiceAccountJson</c>.
+/// </summary>
+public sealed class FirebaseOptions
+{
+    public const string Section = "Firebase";
+    public string? ServiceAccountJson { get; set; }
+}
+
+/// <summary>
+/// WhatsApp Business Cloud API (Meta), used to send login and phone verification codes.
+/// Set <c>WhatsApp__PhoneNumberId</c> and <c>WhatsApp__AccessToken</c>, and approve an "Authentication" message
+/// template in WhatsApp Manager whose name goes in <c>WhatsApp__OtpTemplate</c>.
+/// </summary>
+public sealed class WhatsAppOptions
+{
+    public const string Section = "WhatsApp";
+    public string? PhoneNumberId { get; set; }
+    public string? AccessToken { get; set; }
+    public string OtpTemplate { get; set; } = "login_code";
+    public string TemplateLanguage { get; set; } = "en";
+    /// <summary>Authentication templates have a "Copy code" button that must carry the code too.</summary>
+    public bool CodeButton { get; set; } = true;
+    public string ApiVersion { get; set; } = "v23.0";
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(PhoneNumberId) && !string.IsNullOrWhiteSpace(AccessToken);
 }
 
 /// <summary>

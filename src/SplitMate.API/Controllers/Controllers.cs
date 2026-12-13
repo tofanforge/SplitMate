@@ -10,11 +10,23 @@ namespace SplitMate.API.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(IAuthService auth, IOptions<GoogleAuthOptions> google, IEmailSender email) : ControllerBase
+public sealed class AuthController(IAuthService auth, IOptions<GoogleAuthOptions> google, IEmailSender email, IOtpSender otp) : ControllerBase
 {
     [HttpGet("config"), AllowAnonymous]
     public PublicConfigDto Config() =>
-        new(string.IsNullOrWhiteSpace(google.Value.ClientId) ? null : google.Value.ClientId, email.IsEnabled);
+        new(string.IsNullOrWhiteSpace(google.Value.ClientId) ? null : google.Value.ClientId, email.IsEnabled,
+            otp.IsEnabled, otp.IsEnabled ? otp.Channel : null);
+
+    /// <summary>Sends a 6-digit login code by WhatsApp (or SMS). Rate limited: each code costs a message.</summary>
+    [HttpPost("phone/start"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<PhoneStartResponse> StartPhone(PhoneNumberRequest request, CancellationToken ct) => auth.StartPhoneLoginAsync(request, ct);
+
+    /// <summary>Signs in with the code, or returns a registration token when the number is new.</summary>
+    [HttpPost("phone/verify"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<PhoneVerifyResponse> VerifyPhone(VerifyPhoneRequest request, CancellationToken ct) => auth.VerifyPhoneLoginAsync(request, ct);
+
+    [HttpPost("phone/register"), AllowAnonymous, EnableRateLimiting("auth")]
+    public Task<AuthResponse> RegisterPhone(PhoneRegisterRequest request, CancellationToken ct) => auth.RegisterWithPhoneAsync(request, ct);
 
     [HttpPost("register"), AllowAnonymous, EnableRateLimiting("auth")]
     public Task<AuthResponse> Register(RegisterRequest request, CancellationToken ct) => auth.RegisterAsync(request, ct);
@@ -285,6 +297,14 @@ public sealed class NotificationsController(INotificationSettingsService notific
     public async Task<IActionResult> Subscribe(PushSubscriptionRequest request, CancellationToken ct)
     {
         await notifications.SubscribePushAsync(request, Request.Headers.UserAgent.ToString(), ct);
+        return NoContent();
+    }
+
+    /// <summary>Registers the Android/iOS app's Firebase token. Remove it with push-subscriptions/remove and "fcm:" + token.</summary>
+    [HttpPost("app-push-tokens")]
+    public async Task<IActionResult> SubscribeApp(AppPushTokenRequest request, CancellationToken ct)
+    {
+        await notifications.SubscribeAppPushAsync(request, Request.Headers.UserAgent.ToString(), ct);
         return NoContent();
     }
 

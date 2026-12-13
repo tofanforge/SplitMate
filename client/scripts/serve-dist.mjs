@@ -20,4 +20,4 @@ createServer((req, res) => {
   if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
   createReadStream(file).pipe(res);
-}).listen(port, () => console.log(`SplitMate build on http://localhost:${port}`));
+}).listen(port, () => console.log(`Nuvoro build on http://localhost:${port}`));

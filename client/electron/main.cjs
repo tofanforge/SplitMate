@@ -1,4 +1,4 @@
-// SplitMate desktop app (Windows / macOS / Linux).
+// Nuvoro desktop app (Windows / macOS / Linux).
 // Serves the built web app from a private "app://splitmate" origin so routing, localStorage and CORS
 // behave like a normal website, and opens external links in the user's browser.
 const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron');
@@ -27,7 +27,7 @@ function createWindow() {
     height: 860,
     minWidth: 360,
     minHeight: 560,
-    title: 'SplitMate',
+    title: 'Nuvoro',
     backgroundColor: '#1aa37a',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),

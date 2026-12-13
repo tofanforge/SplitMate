@@ -16,7 +16,7 @@ namespace SplitMate.Infrastructure.Services;
 internal static class Mapping
 {
     public static UserDto ToDto(this ApplicationUser user) =>
-        new(user.Id, user.DisplayName, user.Email ?? string.Empty, user.IsPlaceholder, user.UpiId);
+        new(user.Id, user.DisplayName, PhoneNumbers.VisibleEmail(user.Email), user.IsPlaceholder, user.UpiId);
 
     public static readonly UserDto UnknownUser = new(Guid.Empty, "Unknown user", string.Empty, false);
 
@@ -87,10 +87,10 @@ internal sealed class UserDirectory(
             var link = $"{appOptions.Value.ClientUrl.TrimEnd('/')}/register?email={Uri.EscapeDataString(user.Email!)}";
             await emailSender.SendAsync(
                 user.Email!,
-                $"{inviterName} invited you to SplitMate",
+                $"{inviterName} invited you to Nuvoro",
                 $"""
                 <p>Hi {Mapping.Html(user.DisplayName)},</p>
-                <p><b>{Mapping.Html(inviterName)}</b> added you on SplitMate to split expenses together.</p>
+                <p><b>{Mapping.Html(inviterName)}</b> added you on Nuvoro to split expenses together.</p>
                 <p><a href="{link}">Create your free account</a> with this email address to see your balances.</p>
                 """,
                 ct);

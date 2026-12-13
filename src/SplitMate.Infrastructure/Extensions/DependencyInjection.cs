@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SplitMate.Application.Common;
 using SplitMate.Infrastructure.Identity;
 using SplitMate.Infrastructure.Persistence.Context;
@@ -83,7 +84,17 @@ public static class DependencyInjection
 
         // Notifications: email, SMS and Web Push, sent in the background after each change.
         services.AddHttpClient<ISmsSender, SmsSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
+
+        // Phone login and phone verification codes: WhatsApp Business Cloud API, SMS as a fallback.
+        services.Configure<WhatsAppOptions>(configuration.GetSection(WhatsAppOptions.Section));
+        services.AddHttpClient<WhatsAppSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddScoped<IOtpSender, OtpSender>();
+        services.AddMemoryCache();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<PhoneCodeStore>();
         services.AddHttpClient<WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.Section));
+        services.AddHttpClient<FcmSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddSingleton<NotificationQueue>();
         services.AddScoped<NotificationDispatcher>();
         services.AddScoped<INotificationSettingsService, NotificationSettingsService>();

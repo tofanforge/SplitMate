@@ -256,7 +256,7 @@ export class FriendsPage {
       const user = await this.api.addFriend(person);
       await this.ui.toast(user.isPlaceholder ? `Invited ${user.name}` : `${user.name} added as a friend`, 'success');
       this.realtime.notifyLocalChange();
-      if (user.isPlaceholder && await this.ui.confirm('Invite on WhatsApp?', `${user.name} isn't on SplitMate yet. Send them an invite on WhatsApp too?`, 'Open WhatsApp')) {
+      if (user.isPlaceholder && await this.ui.confirm('Invite on WhatsApp?', `${user.name} isn't on Nuvoro yet. Send them an invite on WhatsApp too?`, 'Open WhatsApp')) {
         openWhatsApp(inviteMessage(user.name));
       }
     } catch (e) {
@@ -405,7 +405,7 @@ export class ActivityPage {
         <ion-list lines="full" inset="true">
           <ion-item button (click)="logout()" detail="false"><ion-icon slot="start" name="log-out-outline" color="danger"></ion-icon><ion-label color="danger">Log out</ion-label></ion-item>
         </ion-list>
-        <p class="center muted small">SplitMate · member since {{ since(u.createdAtUtc) }}</p>
+        <p class="center muted small">Nuvoro · member since {{ since(u.createdAtUtc) }}</p>
       }
     </ion-content>`,
 })
@@ -423,7 +423,7 @@ export class AccountPage {
     const u = this.auth.user()!;
     const alert = await this.alertCtrl.create({
       header: 'Your UPI ID',
-      message: 'Friends who owe you in INR can pay you straight from SplitMate with any UPI app. Leave empty to remove it.',
+      message: 'Friends who owe you in INR can pay you straight from Nuvoro with any UPI app. Leave empty to remove it.',
       inputs: [{ name: 'upi', value: u.upiId ?? '', placeholder: 'name@okbank' }],
       buttons: [{ text: 'Cancel', role: 'cancel' }, { text: 'Save', role: 'confirm' }],
     });

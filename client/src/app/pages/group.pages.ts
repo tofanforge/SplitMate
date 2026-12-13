@@ -534,14 +534,14 @@ export class GroupSettingsPage {
   async shareInvite() {
     const g = this.group();
     if (!g) return;
-    const result = await shareLink(`Join ${g.name} on SplitMate`, webLink(`/join/${g.inviteToken}`));
+    const result = await shareLink(`Join ${g.name} on Nuvoro`, webLink(`/join/${g.inviteToken}`));
     if (result === 'copied') await this.ui.toast('Invite link copied to clipboard', 'success');
   }
 
   whatsappInvite() {
     const g = this.group();
     if (!g) return;
-    openWhatsApp(`Join my group "${g.name}" on SplitMate so we can split expenses together: ${webLink(`/join/${g.inviteToken}`)}`);
+    openWhatsApp(`Join my group "${g.name}" on Nuvoro so we can split expenses together: ${webLink(`/join/${g.inviteToken}`)}`);
   }
 
   async leave() {

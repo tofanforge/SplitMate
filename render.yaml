@@ -61,3 +61,15 @@ services:
         sync: false
       - key: Sms__From
         sync: false
+      # Phone login and phone verification codes on WhatsApp (Meta WhatsApp Business Cloud API).
+      # WhatsApp Manager: phone number ID, a permanent access token, and an approved Authentication template.
+      - key: WhatsApp__PhoneNumberId
+        sync: false
+      - key: WhatsApp__AccessToken
+        sync: false
+      - key: WhatsApp__OtpTemplate
+        sync: false
+      # Push notifications in the Android/iOS apps (Firebase Cloud Messaging, free):
+      # the whole service account key JSON from Firebase console > Project settings > Service accounts.
+      - key: Firebase__ServiceAccountJson
+        sync: false

@@ -1,4 +1,4 @@
-# SplitMate API — used by Render (free web service, Docker runtime).
+# Nuvoro API — used by Render (free web service, Docker runtime).
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 

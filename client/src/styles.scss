@@ -9,7 +9,7 @@
 @use '@ionic/angular/css/palettes/dark.class.css';
 
 :root {
-  /* SplitMate's own look: a deep emerald with a warm coral accent. */
+  /* Nuvoro's own look: a deep emerald with a warm coral accent. */
   --ion-color-primary: #127a5c;
   --ion-color-primary-rgb: 18, 122, 92;
   --ion-color-primary-contrast: #ffffff;
@@ -292,3 +292,8 @@ ion-fab-button { --border-radius: 18px; --box-shadow: 0 8px 22px rgba(18, 122, 9
 /* WhatsApp actions use WhatsApp's own green so they're easy to spot. */
 ion-icon.whatsapp, ion-label.whatsapp { color: #1da851; }
 ion-button.whatsapp { --color: #1da851; --border-color: #1da851; }
+
+/* Phone sign-in */
+.phone-btn { margin-top: 12px; }
+.phone-row { display: flex; gap: 8px; }
+.phone-row .cc { flex: 0 0 84px; }

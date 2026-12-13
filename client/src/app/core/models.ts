@@ -11,7 +11,8 @@ export type ActivityType =
 export interface User { id: string; name: string; email: string; isPlaceholder: boolean; upiId?: string | null; }
 export interface Me { id: string; name: string; email: string; defaultCurrency: string; hasPassword: boolean; createdAtUtc: string; upiId?: string | null; }
 export interface AuthResponse { accessToken: string; accessTokenExpiresAtUtc: string; refreshToken: string; user: Me; }
-export interface PublicConfig { googleClientId: string | null; emailEnabled: boolean; }
+export interface PublicConfig { googleClientId: string | null; emailEnabled: boolean; phoneLoginEnabled?: boolean; phoneCodeChannel?: string | null; }
+export interface PhoneStartResponse { channel: string; expiresInSeconds: number; resendAfterSeconds: number; }
 
 export interface CurrencyAmount { currency: string; amount: number; }
 export interface Debt { groupId: string | null; currency: string; from: User; to: User; amount: number; }
@@ -66,7 +67,7 @@ export type NotificationCategory = 'ExpenseAdded' | 'ExpenseChanged' | 'Payments
 export interface NotificationSettings {
   email: NotificationCategory[]; push: NotificationCategory[]; sms: NotificationCategory[];
   phoneNumber: string | null; phoneVerified: boolean;
-  emailEnabled: boolean; pushEnabled: boolean; pushPublicKey: string | null; pushDevices: number; smsEnabled: boolean;
+  emailEnabled: boolean; pushEnabled: boolean; pushPublicKey: string | null; pushDevices: number; smsEnabled: boolean; phoneCodeChannel?: string | null; appPushEnabled?: boolean;
 }
 
 export interface StatPoint { key: string; amount: number; }

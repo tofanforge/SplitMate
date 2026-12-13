@@ -4,7 +4,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // Build with `npm run build:mobile` (needs API_URL pointing at your deployed API), then `npx cap open android|ios`.
 const config: CapacitorConfig = {
   appId: 'app.splitmate.mobile',
-  appName: 'SplitMate',
+  appName: 'Nuvoro',
   webDir: 'dist/splitmate/browser',
   android: {
     // The API is served over HTTPS in production; keep cleartext off.

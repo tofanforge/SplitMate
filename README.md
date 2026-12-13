@@ -1,4 +1,4 @@
-# SplitMate
+# Nuvoro
 
 A Splitwise-style app for sharing expenses with friends and groups, with live updates across devices.
 
@@ -10,7 +10,7 @@ A Splitwise-style app for sharing expenses with friends and groups, with live up
 
 | Area | What works |
 |---|---|
-| Accounts | Sign up / log in, Google sign-in, forgot & reset password by email, change password, profile + default currency, logout everywhere on password reset, login lockout and rate limiting |
+| Accounts | Sign up / log in with email or with a **phone number and a code sent on WhatsApp** (SMS as a fallback), Google sign-in, forgot & reset password by email, change password, profile + default currency, logout everywhere on password reset, login lockout and rate limiting |
 | Friends | Add by email (people without an account get an invite and a placeholder that they claim when they sign up), balances per friend with per-group breakdown, settle up, **settle all**, reminders, remove friend (only when settled) |
 | Groups | Create (Home / Trip / Couple / Other), default currency, add/remove members, join by invite link, leave (only when settled), delete, **simplify debts** on/off, balances, suggested payments, totals, CSV export |
 | Expenses | Split **equally, by exact amounts, percentages, shares or +/- adjustments**; one or **multiple payers**; group or non-group; categories; notes; date; **repeating expenses** (daily → yearly); comments; delete & restore |
@@ -18,7 +18,7 @@ A Splitwise-style app for sharing expenses with friends and groups, with live up
 | Payments | Record settle-up payments between any two group members, or with a friend |
 | Activity | Feed of everything that affects you with "you owe / you get back" impact, unread badge, toasts |
 | Real time | Every change is pushed over SignalR (WebSockets) to all affected users; open screens refresh automatically |
-| Notifications | **Push** (Web Push: arrives even when the app is closed; browsers, installed web app on Android/Windows/Mac, iPhone from iOS 16.4 when added to the Home Screen; system notifications in the desktop app), **email** and **text messages (SMS)**. Each person chooses per channel which events reach them (new expenses, edits/deletions, payments, comments, groups & friends, reminders); phone numbers are verified with a code. Money notifications only go to the people involved. Sent in the background, so the app never waits for them |
+| Notifications | **Push** (Web Push: arrives even when the app is closed; browsers, installed web app on Android/Windows/Mac, iPhone from iOS 16.4 when added to the Home Screen; **Firebase Cloud Messaging in the Android app**; system notifications in the desktop app), **email** and **text messages (SMS)**. Each person chooses per channel which events reach them (new expenses, edits/deletions, payments, comments, groups & friends, reminders); phone numbers are verified with a code. Money notifications only go to the people involved. Sent in the background, so the app never waits for them |
 | Money | Per-currency balances, exact cent rounding (largest-remainder), **currency conversion**: see everything in your own currency at today's rates, and convert a group's balances into one currency (recorded as payments everyone can see). Rates: open.er-api.com, falling back to Frankfurter (ECB); no API key |
 | Receipts | **Scan a receipt** on the phone (on-device text recognition, free and offline): fills in the place, date, total and line items. **Itemized split**: tap who had each item; tax, tip and service charge are shared in proportion. **Receipt photos** attached to expenses (Cloudinary free tier, up to 10 per expense) |
 | Insights | Spending charts by month, category and group (your share, what you paid, total cost), for this month / 3 / 12 months / all time, per currency or converted |
@@ -148,7 +148,7 @@ $env:API_URL = "https://splitmate-api-zwf2.onrender.com"; $env:WEB_URL = "https:
 
 **Android**: install Android Studio, then `npm run build:mobile` and `npm run android` and press ▶ to run on a phone or emulator. To get an installable `.apk` use *Build → Build APK(s)*. Publishing to Google Play needs a one-time $25 developer account.
 
-**iOS**: on a Mac with Xcode, `npm run build:mobile` and `npm run ios`. With a free Apple ID you can install on your own iPhone (it must be re-installed every 7 days). Distributing through TestFlight or the App Store needs the paid Apple Developer Program ($99/year). The no-cost way to put SplitMate on iPhones is the PWA (*Add to Home Screen*).
+**iOS**: on a Mac with Xcode, `npm run build:mobile` and `npm run ios`. With a free Apple ID you can install on your own iPhone (it must be re-installed every 7 days). Distributing through TestFlight or the App Store needs the paid Apple Developer Program ($99/year). The no-cost way to put Nuvoro on iPhones is the PWA (*Add to Home Screen*).
 
 **Build everything in the cloud (free)**: push the repo to GitHub, set repository variables `API_URL` and `WEB_URL`, and run the **Build apps** workflow (`.github/workflows/apps.yml`) from the Actions tab. It produces the Android APK, Windows installer, macOS DMG and an iOS simulator build as downloadable artifacts. Pushing a tag like `v1.0.0` also attaches them to a GitHub Release.
 
@@ -172,6 +172,24 @@ Notes:
 | `Push:PublicKey`, `Push:PrivateKey`, `Push:Subject` | Web Push (VAPID) keys; generate with `--generate-vapid-keys`. Empty = no push |
 | `Sms:Provider` | `twilio`, `log` (development: SMS, including verification codes, are written to the API log) or empty (off) |
 | `Sms:AccountSid`, `Sms:AuthToken`, `Sms:From` / `Sms:MessagingServiceSid` | Twilio credentials and sender |
+| `WhatsApp:PhoneNumberId`, `WhatsApp:AccessToken` | WhatsApp Business Cloud API sender for login and verification codes. Empty = codes go by SMS (or nowhere) |
+| `WhatsApp:OtpTemplate`, `WhatsApp:TemplateLanguage`, `WhatsApp:CodeButton`, `WhatsApp:ApiVersion` | Approved *Authentication* template name (`login_code`), its language (`en`), whether it has a "Copy code" button (`true`), Graph API version |
+| `Firebase:ServiceAccountJson` | Firebase service account key (JSON) for push in the Android app. Empty = no app push |
+
+### Phone login on WhatsApp (Meta)
+
+1. In [Meta for Developers](https://developers.facebook.com) create an app of type **Business** and add **WhatsApp**. Add a phone number that is not already on WhatsApp (or use the free test number while testing; it can only message up to 5 numbers you add).
+2. In **WhatsApp Manager → Message templates** create a template of category **Authentication** named `login_code` (language English) with the "Copy code" button, and wait for approval.
+3. Create a **System user** in Business settings with a permanent token that has `whatsapp_business_messaging`, and copy the **Phone number ID**.
+4. Set `WhatsApp__PhoneNumberId`, `WhatsApp__AccessToken` (and `WhatsApp__OtpTemplate` if you used another name) on the API. Meta charges per authentication message; see its WhatsApp pricing page.
+
+People log in with **Continue with phone**; a new number is asked for a name (email optional). Existing users can add their number under **Notifications → Text** to log in with it too.
+
+### Push in the Android app (Firebase)
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project and add an **Android app** with the package name from `client/capacitor.config.ts` (`appId`). Download `google-services.json` into `client/android/app/` (it is git-ignored) and, for CI builds, save its contents as the `GOOGLE_SERVICES_JSON` repository secret.
+2. **Project settings → Service accounts → Generate new private key**, and set the whole JSON as `Firebase__ServiceAccountJson` on the API.
+3. Rebuild the APK. In the app, **Notifications → Push notifications** turns it on for that phone.
 
 ## Known limitations
 

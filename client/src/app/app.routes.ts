@@ -4,6 +4,7 @@ import { authGuard, guestGuard } from './core/http';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tabs/groups' },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/auth.pages').then(m => m.LoginPage) },
+  { path: 'phone', canActivate: [guestGuard], loadComponent: () => import('./pages/auth.pages').then(m => m.PhoneLoginPage) },
   { path: 'register', canActivate: [guestGuard], loadComponent: () => import('./pages/auth.pages').then(m => m.RegisterPage) },
   { path: 'forgot-password', loadComponent: () => import('./pages/auth.pages').then(m => m.ForgotPasswordPage) },
   { path: 'reset-password', loadComponent: () => import('./pages/auth.pages').then(m => m.ResetPasswordPage) },

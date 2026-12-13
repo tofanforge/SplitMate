@@ -32,4 +32,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: needed to show expense notifications (Firebase push). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

@@ -59,6 +59,7 @@ internal sealed class NotificationDispatcher(
     IEmailSender email,
     ISmsSender sms,
     WebPushSender push,
+    FcmSender fcm,
     IOptions<AppOptions> app,
     ILogger<NotificationDispatcher> logger)
 {
@@ -103,7 +104,7 @@ internal sealed class NotificationDispatcher(
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var actorName = users.TryGetValue(activity.ActorId, out var actor) ? actor.DisplayName : "Someone";
 
-        var pushUserIds = push.IsEnabled
+        var pushUserIds = push.IsEnabled || fcm.IsEnabled
             ? recipients.Select(r => r.UserId)
                 .Where(id => users.TryGetValue(id, out var u) && !u.IsPlaceholder && u.PushNotifications.HasFlag(category))
                 .ToList()
@@ -121,7 +122,7 @@ internal sealed class NotificationDispatcher(
                 activity.Id.ToString("N"));
 
             var wantsEmail = user.EmailNotifications.HasFlag(category) && (!user.IsPlaceholder || PlaceholderEmail.HasFlag(category));
-            if (wantsEmail && !string.IsNullOrEmpty(user.Email)) await SendEmailAsync(user, message, ct);
+            if (wantsEmail && HasInbox(user)) await SendEmailAsync(user, message, ct);
 
             if (!user.IsPlaceholder && sms.IsEnabled && user.PhoneNumberConfirmed && !string.IsNullOrEmpty(user.PhoneNumber) &&
                 user.SmsNotifications.HasFlag(category))
@@ -135,13 +136,13 @@ internal sealed class NotificationDispatcher(
     /// <summary>Sends a test message to the current user on every channel they can receive. Returns the channels used.</summary>
     public async Task<List<string>> SendTestAsync(ApplicationUser user, CancellationToken ct)
     {
-        var message = new NotificationMessage("SplitMate", "test notification: notifications are working.", null, "/settings/notifications",
+        var message = new NotificationMessage("Nuvoro", "test notification: notifications are working.", null, "/settings/notifications",
             Guid.NewGuid().ToString("N"));
         var used = new List<string>();
-        if (!string.IsNullOrEmpty(user.Email) && await SendEmailAsync(user, message, ct)) used.Add("email");
+        if (HasInbox(user) && await SendEmailAsync(user, message, ct)) used.Add("email");
         if (sms.IsEnabled && user.PhoneNumberConfirmed && !string.IsNullOrEmpty(user.PhoneNumber) && await SendSmsAsync(user, message, ct))
             used.Add("SMS");
-        if (push.IsEnabled)
+        if (push.IsEnabled || fcm.IsEnabled)
         {
             var subscriptions = await db.PushSubscriptions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(ct);
             var delivered = 0;
@@ -166,7 +167,7 @@ internal sealed class NotificationDispatcher(
                 $"""
                 <p style="font-size:16px;margin:0"><b>{Mapping.Html(m.Actor)}</b> {Mapping.Html(m.Summary)}</p>
                 {impact}
-                <p style="margin:20px 0"><a href="{baseUrl}{m.Path}" style="background:#1aa37a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold">View in SplitMate</a></p>
+                <p style="margin:20px 0"><a href="{baseUrl}{m.Path}" style="background:#1aa37a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold">View in Nuvoro</a></p>
                 <p style="color:#888;font-size:12px">{footer}</p>
                 """, ct);
             return true;
@@ -183,7 +184,7 @@ internal sealed class NotificationDispatcher(
         try
         {
             // Plain ASCII keeps each SMS in the cheap 160-character GSM encoding.
-            var text = $"SplitMate: {m.Actor} {Plain(m.Summary)}" + (m.Impact is null ? "" : $". {m.Impact.Text}.");
+            var text = $"Nuvoro: {m.Actor} {Plain(m.Summary)}" + (m.Impact is null ? "" : $". {m.Impact.Text}.");
             await sms.SendAsync(user.PhoneNumber!, Truncate(text, 160), ct);
             return true;
         }
@@ -194,8 +195,19 @@ internal sealed class NotificationDispatcher(
         }
     }
 
+    private static bool HasInbox(ApplicationUser user) => !string.IsNullOrEmpty(user.Email) && !PhoneNumbers.IsPhoneOnlyEmail(user.Email);
+
     private async Task<bool> SendPushAsync(PushSubscriptionEntity subscription, NotificationMessage m, CancellationToken ct)
     {
+        if (FcmSender.IsFcm(subscription))
+        {
+            var body = m.Impact is null ? Plain(m.Summary) : $"{Plain(m.Summary)}\n{m.Impact.Text}";
+            var sent = await fcm.SendAsync(subscription, m.Actor, body, m.Path, m.Tag, ct);
+            if (sent == PushResult.Gone) await db.PushSubscriptions.Where(s => s.Id == subscription.Id).ExecuteDeleteAsync(ct);
+            return sent == PushResult.Delivered;
+        }
+        if (!push.IsEnabled) return false;
+
         // Payload format understood by Angular's service worker (ngsw): shows the notification and opens the URL on click.
         var payload = JsonSerializer.Serialize(new
         {
@@ -370,7 +382,9 @@ internal sealed partial class NotificationSettingsService(
     ICurrentUser currentUser,
     IEmailSender email,
     ISmsSender sms,
+    IOtpSender otp,
     WebPushSender push,
+    FcmSender fcm,
     IOptions<PushOptions> pushOptions,
     NotificationDispatcher dispatcher) : INotificationSettingsService
 {
@@ -380,8 +394,6 @@ internal sealed partial class NotificationSettingsService(
         NotificationCategory.Comments, NotificationCategory.Groups, NotificationCategory.Reminders
     ];
 
-    [GeneratedRegex(@"^\+[1-9]\d{7,14}$")]
-    private static partial Regex E164();
 
     public async Task<NotificationSettingsDto> GetAsync(CancellationToken ct) => await ToDtoAsync(await MeAsync(), ct);
 
@@ -397,17 +409,19 @@ internal sealed partial class NotificationSettingsService(
 
     public async Task StartPhoneVerificationAsync(PhoneNumberRequest request, CancellationToken ct)
     {
-        if (!sms.IsEnabled) throw new ValidationException("Text messages aren't set up on this server yet.");
-        var phone = NormalizePhone(request.PhoneNumber);
+        if (!otp.IsEnabled) throw new ValidationException("Phone codes aren't set up on this server yet.");
+        var phone = PhoneNumbers.Normalize(request.PhoneNumber);
         var user = await MeAsync();
+        await EnsurePhoneIsFreeAsync(phone, user.Id, ct);
         var code = await userManager.GenerateChangePhoneNumberTokenAsync(user, phone);
-        await sms.SendAsync(phone, $"Your SplitMate verification code is {code}. It expires in 3 minutes.", ct);
+        await otp.SendCodeAsync(phone, code, ct);
     }
 
     public async Task<NotificationSettingsDto> VerifyPhoneAsync(VerifyPhoneRequest request, CancellationToken ct)
     {
-        var phone = NormalizePhone(request.PhoneNumber);
+        var phone = PhoneNumbers.Normalize(request.PhoneNumber);
         var user = await MeAsync();
+        await EnsurePhoneIsFreeAsync(phone, user.Id, ct);
         var result = await userManager.ChangePhoneNumberAsync(user, phone, (request.Code ?? string.Empty).Trim());
         if (!result.Succeeded) throw new ValidationException("That code is wrong or has expired. Send a new one and try again.");
         return await ToDtoAsync(user, ct);
@@ -452,6 +466,31 @@ internal sealed partial class NotificationSettingsService(
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task SubscribeAppPushAsync(AppPushTokenRequest request, string? userAgent, CancellationToken ct)
+    {
+        if (!fcm.IsEnabled) throw new ValidationException("App notifications aren't set up on this server yet.");
+        var token = (request.Token ?? string.Empty).Trim();
+        if (token.Length is < 20 or > 1000 || token.Any(char.IsWhiteSpace)) throw new ValidationException("Invalid device token.");
+
+        var endpoint = FcmSender.EndpointPrefix + token;
+        var hash = Hash(endpoint);
+        var existing = await db.PushSubscriptions.FirstOrDefaultAsync(s => s.EndpointHash == hash, ct);
+        if (existing is null)
+        {
+            db.PushSubscriptions.Add(new PushSubscriptionEntity
+            {
+                UserId = currentUser.UserId, Endpoint = endpoint, EndpointHash = hash, P256dh = string.Empty, Auth = string.Empty,
+                UserAgent = Trim($"{request.Platform} app; {userAgent}", 300)
+            });
+        }
+        else
+        {
+            // Same phone, possibly a different account signed in now.
+            existing.UserId = currentUser.UserId;
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task UnsubscribePushAsync(string endpoint, CancellationToken ct)
     {
         var hash = Hash(endpoint ?? string.Empty);
@@ -471,7 +510,8 @@ internal sealed partial class NotificationSettingsService(
         return new NotificationSettingsDto(
             Split(user.EmailNotifications), Split(user.PushNotifications), Split(user.SmsNotifications),
             user.PhoneNumber, user.PhoneNumberConfirmed && !string.IsNullOrEmpty(user.PhoneNumber),
-            email.IsEnabled, push.IsEnabled, push.IsEnabled ? pushOptions.Value.PublicKey : null, devices, sms.IsEnabled);
+            email.IsEnabled, push.IsEnabled, push.IsEnabled ? pushOptions.Value.PublicKey : null, devices, sms.IsEnabled,
+            otp.IsEnabled ? otp.Channel : null, fcm.IsEnabled);
     }
 
     private async Task<ApplicationUser> MeAsync() =>
@@ -488,12 +528,11 @@ internal sealed partial class NotificationSettingsService(
     private static NotificationCategory Combine(IEnumerable<NotificationCategory> values) =>
         values.Where(Categories.Contains).Aggregate(NotificationCategory.None, (all, c) => all | c);
 
-    private static string NormalizePhone(string? phone)
+    /// <summary>A number signs in to one account, so it can be verified on only one.</summary>
+    private async Task EnsurePhoneIsFreeAsync(string phone, Guid userId, CancellationToken ct)
     {
-        var digits = new string((phone ?? string.Empty).Where(c => char.IsDigit(c) || c == '+').ToArray());
-        if (!E164().IsMatch(digits))
-            throw new ValidationException("Enter your number with the country code, e.g. +919876543210.");
-        return digits;
+        if (await userManager.Users.AnyAsync(u => u.PhoneNumber == phone && u.PhoneNumberConfirmed && u.Id != userId, ct))
+            throw new ConflictException("This number is already used by another account.");
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

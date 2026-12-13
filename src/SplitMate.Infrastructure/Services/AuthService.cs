@@ -25,6 +25,8 @@ internal sealed class AuthService(
     IOptions<JwtOptions> jwtOptions,
     IOptions<AppOptions> appOptions,
     IOptions<GoogleAuthOptions> googleOptions,
+    IOtpSender otpSender,
+    PhoneCodeStore phoneCodes,
     ILogger<AuthService> logger) : IAuthService
 {
     private readonly JwtOptions jwt = jwtOptions.Value;
@@ -123,6 +125,73 @@ internal sealed class AuthService(
         return await IssueTokensAsync(user, ct);
     }
 
+    // ---------- phone login (code by WhatsApp, or SMS as a fallback) ----------
+
+    public async Task<PhoneStartResponse> StartPhoneLoginAsync(PhoneNumberRequest request, CancellationToken ct)
+    {
+        if (!otpSender.IsEnabled) throw new ValidationException("Phone sign-in isn't set up on this server yet.");
+        var phone = PhoneNumbers.Normalize(request.PhoneNumber);
+        var code = phoneCodes.Issue(phone);
+        await otpSender.SendCodeAsync(phone, code, ct);
+        return new PhoneStartResponse(otpSender.Channel,
+            (int)PhoneCodeStore.CodeLifetime.TotalSeconds, (int)PhoneCodeStore.ResendAfter.TotalSeconds);
+    }
+
+    public async Task<PhoneVerifyResponse> VerifyPhoneLoginAsync(VerifyPhoneRequest request, CancellationToken ct)
+    {
+        var phone = PhoneNumbers.Normalize(request.PhoneNumber);
+        if (!phoneCodes.Verify(phone, request.Code))
+            throw new UnauthorizedException("That code is wrong or has expired. Check it, or send a new one.");
+
+        var user = await FindByPhoneAsync(phone, ct);
+        if (user is null) return new PhoneVerifyResponse(null, phoneCodes.CreateRegistration(phone));
+        return new PhoneVerifyResponse(await IssueTokensAsync(user, ct), null);
+    }
+
+    public async Task<AuthResponse> RegisterWithPhoneAsync(PhoneRegisterRequest request, CancellationToken ct)
+    {
+        var name = (request.Name ?? string.Empty).Trim();
+        if (name.Length is 0 or > 100) throw new ValidationException("Enter your name (up to 100 characters).");
+        var email = (request.Email ?? string.Empty).Trim();
+        if (email.Length > 0 && !UserDirectory.IsValidEmail(email)) throw new ValidationException("Enter a valid email address, or leave it empty.");
+
+        var phone = phoneCodes.TakeRegistration(request.RegistrationToken)
+                    ?? throw new UnauthorizedException("Your code has expired. Please verify your number again.");
+
+        // Someone may have finished signing up with this number in the meantime.
+        var user = await FindByPhoneAsync(phone, ct);
+        if (user is not null) return await IssueTokensAsync(user, ct);
+
+        var currency = Currencies.Normalize(request.DefaultCurrency);
+        var existing = email.Length > 0 ? await userManager.FindByEmailAsync(email) : null;
+        if (existing is not null && !existing.IsPlaceholder)
+            throw new ConflictException("An account with this email already exists. Log in with your email, then add your phone number in Notifications.");
+
+        if (existing is not null)
+        {
+            // Claim the placeholder created when a friend added this email.
+            user = existing;
+            user.DisplayName = name;
+            user.DefaultCurrency = currency;
+            user.IsPlaceholder = false;
+        }
+        else
+        {
+            var accountEmail = email.Length > 0 ? email : PhoneNumbers.PhoneOnlyEmail(phone);
+            user = new ApplicationUser { UserName = accountEmail, Email = accountEmail, DisplayName = name, DefaultCurrency = currency };
+            EnsureSucceeded(await userManager.CreateAsync(user));
+        }
+
+        user.PhoneNumber = phone;
+        user.PhoneNumberConfirmed = true;
+        EnsureSucceeded(await userManager.UpdateAsync(user));
+        return await IssueTokensAsync(user, ct);
+    }
+
+    private Task<ApplicationUser?> FindByPhoneAsync(string phone, CancellationToken ct) =>
+        userManager.Users.Where(u => u.PhoneNumber == phone && u.PhoneNumberConfirmed)
+            .OrderBy(u => u.CreatedAtUtc).FirstOrDefaultAsync(ct);
+
     public async Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct)
     {
         var hash = Hash(request.RefreshToken ?? string.Empty);
@@ -171,10 +240,10 @@ internal sealed class AuthService(
 
         await emailSender.SendAsync(
             user.Email!,
-            "Reset your SplitMate password",
+            "Reset your Nuvoro password",
             $"""
             <p>Hi {Mapping.Html(user.DisplayName)},</p>
-            <p>Someone asked to reset the password for your SplitMate account.</p>
+            <p>Someone asked to reset the password for your Nuvoro account.</p>
             <p><a href="{link}">Choose a new password</a></p>
             <p>If this wasn't you, you can ignore this email.</p>
             """,
@@ -259,7 +328,7 @@ internal sealed class AuthService(
         await userManager.FindByIdAsync(currentUser.UserId.ToString()) ?? throw new UnauthorizedException("Please log in again.");
 
     private async Task<MeDto> ToMeAsync(ApplicationUser user) => new(
-        user.Id, user.DisplayName, user.Email ?? string.Empty, user.DefaultCurrency,
+        user.Id, user.DisplayName, PhoneNumbers.VisibleEmail(user.Email), user.DefaultCurrency,
         await userManager.HasPasswordAsync(user), user.CreatedAtUtc, user.UpiId);
 
     private async Task<AuthResponse> IssueTokensAsync(ApplicationUser user, CancellationToken ct, RefreshToken? replacing = null)

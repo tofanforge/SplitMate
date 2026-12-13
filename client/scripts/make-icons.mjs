@@ -1,4 +1,4 @@
-// Renders the SplitMate logo into every icon/splash size needed by the PWA, Android, iOS and desktop apps.
+// Renders the Nuvoro logo into every icon/splash size needed by the PWA, Android, iOS and desktop apps.
 // Run: node scripts/make-icons.mjs   (then `npx capacitor-assets generate` for Android/iOS)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';

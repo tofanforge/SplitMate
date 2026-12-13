@@ -288,3 +288,7 @@ ion-fab-button { --border-radius: 18px; --box-shadow: 0 8px 22px rgba(18, 122, 9
   background: var(--sm-card); border: 1px solid rgba(var(--ion-color-primary-rgb), 0.35); border-radius: var(--sm-radius);
   > div { display: flex; flex-direction: column; gap: 2px; }
 }
+
+/* WhatsApp actions use WhatsApp's own green so they're easy to spot. */
+ion-icon.whatsapp, ion-label.whatsapp { color: #1da851; }
+ion-button.whatsapp { --color: #1da851; --border-color: #1da851; }

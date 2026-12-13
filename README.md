@@ -74,7 +74,7 @@ Push notifications need the service worker, which only runs in the production bu
 2. In Render: **New → Blueprint**, pick the repo; it reads `render.yaml`.
 3. Fill in the prompted values:
    - `ConnectionStrings__DefaultConnection` — the Azure SQL string (add `Connection Timeout=60;` — the free DB pauses when idle).
-   - `App__ClientUrl` and `App__AllowedOrigins__0` — your Netlify URL (e.g. `https://splitmate.netlify.app`).
+   - `App__ClientUrl` and `App__AllowedOrigins__0` — your Netlify URL (e.g. `https://splitmate-7k3q.netlify.app`).
    - Optional email (Brevo free plan, 300 emails/day): `Email__Host=smtp-relay.brevo.com`, `Email__UserName`, `Email__Password` (SMTP key), `Email__FromEmail` (a verified sender).
    - Optional Google sign-in: `GoogleAuth__ClientId` (Google Cloud console → OAuth client ID → Web; add your Netlify URL as an authorized JavaScript origin).
    - Push notifications (free): run `dotnet run --project src/SplitMate.API -- --generate-vapid-keys` once and paste the two values into `Push__PublicKey` and `Push__PrivateKey`. Keep the pair forever: new keys make every device subscribe again. Optionally set `Push__Subject` to `mailto:you@example.com`.
@@ -86,7 +86,7 @@ Free Render services sleep after ~15 minutes without traffic; the first request 
 
 ### 3. Web app — Netlify
 With the CI/CD pipeline (recommended), GitHub Actions builds the site and uploads it to Netlify:
-1. In Netlify: **Add new site → Deploy manually** and drop any folder (it's replaced by the first CI deploy). Rename the site if you like (e.g. `splitmate` → `https://splitmate.netlify.app`).
+1. In Netlify: **Add new site → Deploy manually** and drop any folder (it's replaced by the first CI deploy). Rename it to a free name (e.g. `splitmate-7k3q` → `https://splitmate-7k3q.netlify.app`); short names such as `splitmate` are already taken.
 2. Copy **Site configuration → Site ID** for the `NETLIFY_SITE_ID` secret, and create a token under **User settings → Applications → Personal access tokens** for `NETLIFY_AUTH_TOKEN`.
 3. Make sure the Netlify URL is in the API's `App__AllowedOrigins__0` and `App__ClientUrl`.
 
@@ -113,8 +113,8 @@ One-time setup in **GitHub → Settings → Secrets and variables → Actions**:
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `API_URL` | Render URL, e.g. `https://splitmate-api.onrender.com` |
-| Variable | `WEB_URL` | Netlify URL, e.g. `https://splitmate.netlify.app` |
+| Variable | `API_URL` | Render URL, e.g. `https://splitmate-api-zwf2.onrender.com` (Render adds a suffix when the name is taken) |
+| Variable | `WEB_URL` | Netlify URL, e.g. `https://splitmate-7k3q.netlify.app` |
 | Secret | `RENDER_DEPLOY_HOOK_URL` | Render service → Settings → Deploy Hook |
 | Secret | `NETLIFY_AUTH_TOKEN` | Netlify personal access token |
 | Secret | `NETLIFY_SITE_ID` | Netlify site ID |
@@ -139,7 +139,7 @@ One codebase (`client/`) ships everywhere. Every version talks to the same API, 
 All app builds need the URL of your deployed API (and optionally the web URL for invite links):
 
 ```powershell
-$env:API_URL = "https://splitmate-api.onrender.com"; $env:WEB_URL = "https://splitmate.netlify.app"
+$env:API_URL = "https://splitmate-api-zwf2.onrender.com"; $env:WEB_URL = "https://splitmate-7k3q.netlify.app"
 ```
 
 **Windows desktop** (from `client/`): `npm run build:desktop`, then `cd electron; npm install; npm run dist:win` → `electron/release/SplitMate Setup 1.0.0.exe`. Use `npm run desktop` to run it without packaging.

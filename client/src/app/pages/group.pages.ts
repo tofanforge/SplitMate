@@ -11,7 +11,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CURRENCIES, GROUP_TYPES, groupIcon, money, monthKey } from '../core/format';
 import { AddPerson, Expense, GroupDetail, GroupInviteInfo, GroupType, SplitType } from '../core/models';
-import { saveTextFile, shareLink, webLink } from '../core/platform';
+import { openWhatsApp, saveTextFile, shareLink, webLink } from '../core/platform';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
 import { AvatarComponent, BalanceComponent, ExpenseItemComponent } from '../shared/shared';
@@ -407,6 +407,7 @@ export class GroupCreatePage {
           <ion-list-header>Group members</ion-list-header>
           <ion-item button (click)="addMember()" detail="false"><ion-icon slot="start" name="person-add-outline" color="primary"></ion-icon><ion-label color="primary">Add people to group</ion-label></ion-item>
           <ion-item button (click)="shareInvite()" detail="false"><ion-icon slot="start" name="link-outline" color="primary"></ion-icon><ion-label color="primary">Invite via link</ion-label></ion-item>
+          <ion-item button (click)="whatsappInvite()" detail="false"><ion-icon slot="start" name="logo-whatsapp" class="whatsapp"></ion-icon><ion-label class="whatsapp">Invite via WhatsApp</ion-label></ion-item>
           @for (m of activeMembers(); track m.user.id) {
             <ion-item>
               <sm-avatar slot="start" [name]="m.user.name" [id]="m.user.id" [size]="36" />
@@ -535,6 +536,12 @@ export class GroupSettingsPage {
     if (!g) return;
     const result = await shareLink(`Join ${g.name} on SplitMate`, webLink(`/join/${g.inviteToken}`));
     if (result === 'copied') await this.ui.toast('Invite link copied to clipboard', 'success');
+  }
+
+  whatsappInvite() {
+    const g = this.group();
+    if (!g) return;
+    openWhatsApp(`Join my group "${g.name}" on SplitMate so we can split expenses together: ${webLink(`/join/${g.inviteToken}`)}`);
   }
 
   async leave() {

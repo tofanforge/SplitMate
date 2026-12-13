@@ -12,6 +12,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CURRENCIES, groupIcon, money, moneyList, timeAgo } from '../core/format';
 import { Activity, CurrencyAmount, Dashboard, FriendSummary, GroupSummary, Rates } from '../core/models';
+import { inviteMessage, openWhatsApp } from '../core/platform';
 import { PushService } from '../core/push.service';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
@@ -255,6 +256,9 @@ export class FriendsPage {
       const user = await this.api.addFriend(person);
       await this.ui.toast(user.isPlaceholder ? `Invited ${user.name}` : `${user.name} added as a friend`, 'success');
       this.realtime.notifyLocalChange();
+      if (user.isPlaceholder && await this.ui.confirm('Invite on WhatsApp?', `${user.name} isn't on SplitMate yet. Send them an invite on WhatsApp too?`, 'Open WhatsApp')) {
+        openWhatsApp(inviteMessage(user.name));
+      }
     } catch (e) {
       await this.ui.error(e);
     }

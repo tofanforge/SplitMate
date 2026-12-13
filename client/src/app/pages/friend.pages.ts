@@ -13,7 +13,7 @@ import { CURRENCIES, fromDateInput, money, toDateInput } from '../core/format';
 import { Expense, FriendDetail, User } from '../core/models';
 import { RealtimeService } from '../core/realtime.service';
 import { UiService } from '../core/ui.service';
-import { openAppLink, upiLink } from '../core/platform';
+import { inviteMessage, openAppLink, openWhatsApp, upiLink, webLink } from '../core/platform';
 import { AvatarComponent, BalanceComponent, ExpenseItemComponent } from '../shared/shared';
 import { groupByMonth } from './group.pages';
 import { liveLoad } from './tabs.pages';
@@ -56,6 +56,8 @@ import { liveLoad } from './tabs.pages';
         <div class="action-row">
           <ion-button size="small" color="secondary" [routerLink]="['/settle']" [queryParams]="{ friendId: d.summary.friend.id }">Settle up</ion-button>
           @if (owesMe()) { <ion-button size="small" fill="outline" (click)="remind()">Remind</ion-button> }
+          @if (owesMe()) { <ion-button size="small" fill="outline" class="whatsapp" (click)="whatsappRemind()"><ion-icon slot="start" name="logo-whatsapp"></ion-icon>Remind</ion-button> }
+          @if (d.summary.friend.isPlaceholder) { <ion-button size="small" fill="outline" class="whatsapp" (click)="whatsappInvite()"><ion-icon slot="start" name="logo-whatsapp"></ion-icon>Invite</ion-button> }
           @if (d.summary.breakdown.length > 1) { <ion-button size="small" fill="outline" (click)="settleAll()">Settle all</ion-button> }
         </div>
         @if (d.sharedGroups.length) {
@@ -123,6 +125,21 @@ export class FriendDetailPage {
     } finally {
       await e.target.complete();
     }
+  }
+
+  /** Opens WhatsApp with a friendly reminder of what this friend owes. */
+  whatsappRemind() {
+    const d = this.detail();
+    if (!d) return;
+    const owed = d.summary.balance.filter(b => b.amount > 0).map(b => money(b.amount, b.currency)).join(' + ');
+    openWhatsApp(`Hi ${d.summary.friend.name}, just a friendly reminder: you owe me ${owed} on SplitMate. Details: ${webLink('/tabs/friends')}`);
+  }
+
+  /** Invites a friend who hasn't joined SplitMate yet. */
+  whatsappInvite() {
+    const d = this.detail();
+    if (!d) return;
+    openWhatsApp(inviteMessage(d.summary.friend.name));
   }
 
   async remind() {

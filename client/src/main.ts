@@ -2,7 +2,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { addIcons } from 'ionicons';
 import {
   add, barChartOutline, cameraOutline, checkmarkCircleOutline, contrastOutline, imageOutline, imagesOutline, qrCodeOutline, scanOutline, searchOutline, swapHorizontalOutline, warningOutline,
-  airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, notificationsOutline, paperPlaneOutline, phonePortraitOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
+  airplaneOutline, alertCircleOutline, basketOutline, bedOutline, bicycleOutline, carOutline, cartOutline, cashOutline, chatbubbleOutline, close, closeCircleOutline, constructOutline, createOutline, documentTextOutline, exitOutline, filmOutline, flameOutline, flashOutline, footballOutline, gameControllerOutline, giftOutline, hammerOutline, happyOutline, heartOutline, homeOutline, laptopOutline, linkOutline, listOutline, logoWhatsapp, lockClosedOutline, logOutOutline, medkitOutline, musicalNotesOutline, navigateOutline, notificationsOutline, paperPlaneOutline, phonePortraitOutline, pawOutline, peopleOutline, personAddOutline, personCircleOutline, personOutline, personRemoveOutline, pulseOutline, receiptOutline, restaurantOutline, schoolOutline, settingsOutline, shieldCheckmarkOutline, shirtOutline, sparklesOutline, speedometerOutline, ticketOutline, trainOutline, trashBinOutline, trashOutline, waterOutline, wifiOutline, wineOutline,
 } from 'ionicons/icons';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
@@ -13,6 +13,7 @@ applyTheme();
 // Ionic standalone components only bundle the icons that are registered here.
 addIcons({
   'bar-chart-outline': barChartOutline,
+  'logo-whatsapp': logoWhatsapp,
   'camera-outline': cameraOutline,
   'checkmark-circle-outline': checkmarkCircleOutline,
   'contrast-outline': contrastOutline,

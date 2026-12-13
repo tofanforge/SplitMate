@@ -94,6 +94,28 @@ export function openAppLink(url: string): void {
   window.location.href = url;
 }
 
+/**
+ * WhatsApp "click to chat" link with the message filled in. Without a phone number WhatsApp lets the sender
+ * pick the chat or group. Free: it needs no WhatsApp Business API account.
+ */
+export function whatsappLink(text: string, phone?: string | null): string {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/** Opens WhatsApp (the app on phones, WhatsApp Web or Desktop on computers) with a message ready to send. */
+export function openWhatsApp(text: string, phone?: string | null): void {
+  const url = whatsappLink(text, phone);
+  // In the phone app the shell hands links to other sites to the system, which opens the WhatsApp app.
+  if (isNativeApp) window.location.href = url;
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** Message inviting someone to join SplitMate. */
+export function inviteMessage(name: string): string {
+  return `Hi ${name}, I'm using SplitMate to split our expenses. Join me here: ${webLink('/register')}`;
+}
+
 /** UPI deep link that opens any UPI app with the payee, amount and note filled in. */
 export function upiLink(upiId: string, name: string, amount: number, note: string): string {
   // Spaces as %20 (not "+") and a literal "@" in the payee address: some UPI apps show "+" as is.

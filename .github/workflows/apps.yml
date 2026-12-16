@@ -78,7 +78,7 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/SplitMate-ios-simulator.zip" App.app
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/Nuvoro-ios-simulator.zip" App.app
       - uses: actions/upload-artifact@v7
         with:
           name: Nuvoro-ios-simulator

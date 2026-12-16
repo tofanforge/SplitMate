@@ -52,6 +52,7 @@ jobs:
         with:
           name: Nuvoro-android
           path: client/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
 
   ios:
     # Intel macOS runners: GitHub's Apple Silicon (macos-latest) pool is often too busy to pick up a
@@ -82,6 +83,7 @@ jobs:
         with:
           name: Nuvoro-ios-simulator
           path: Nuvoro-ios-simulator.zip
+          retention-days: 7
 
   windows:
     runs-on: windows-latest
@@ -100,6 +102,7 @@ jobs:
         with:
           name: Nuvoro-windows
           path: client/electron/release/*.exe
+          retention-days: 7
 
   macos:
     # Intel runner for the same reason as iOS; electron-builder still produces both x64 and arm64 DMGs.
@@ -131,6 +134,7 @@ jobs:
         with:
           name: Nuvoro-macos
           path: client/electron/release/*.dmg
+          retention-days: 7
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
